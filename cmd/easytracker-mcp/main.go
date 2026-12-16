@@ -60,7 +60,7 @@ var tools = []tool{
 	{"list_projects", "List all EasyTracker projects.", schema(nil, map[string]any{})},
 	{"get_project", "Get the raw Markdown content of a project.", schema([]string{"id"}, map[string]any{"id": str("Project ID (slug)")})},
 	{"get_entries", "Get parsed tasks (status, tags, assignee, priority, notes) of a project as JSON.", schema([]string{"id"}, map[string]any{"id": str("Project ID (slug)")})},
-	{"add_entry", "Append a task to a project under a date section (default: today). Text uses the log syntax, e.g. '- [ ] Fix bug #backend @ivan !high'.", schema([]string{"id", "text"}, map[string]any{
+	{"add_entry", "Append a task to a project under a date section (default: today). Pass the text WITHOUT the '- [ ]' prefix (the server adds it), e.g. 'Fix bug #backend @ivan !high'.", schema([]string{"id", "text"}, map[string]any{
 		"id": str("Project ID (slug)"), "text": str("Entry text"), "date": str("Date section YYYY-MM-DD (optional)")})},
 	{"update_project", "Replace the whole Markdown content of a project. Destructive: read the project first and send the full new content.", schema([]string{"id", "content"}, map[string]any{
 		"id": str("Project ID (slug)"), "content": str("Full new Markdown content")})},
