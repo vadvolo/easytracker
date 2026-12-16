@@ -102,6 +102,11 @@ func (m *Manager) Authenticate(r *http.Request) (*User, error) {
 		return m.authenticateToken(token)
 	}
 
+	// Check for token in session cookie (browser flow)
+	if c, err := r.Cookie("auth_token"); err == nil && c.Value != "" {
+		return m.authenticateToken(c.Value)
+	}
+
 	// Check for Basic auth
 	if username, password, ok := r.BasicAuth(); ok {
 		return m.AuthenticateBasic(username, password)
