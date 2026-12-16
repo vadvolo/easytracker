@@ -20,6 +20,8 @@ type GoogleConfig struct {
 	ClientID     string
 	ClientSecret string
 	RedirectURL  string
+	// AllowedEmails is the allowlist of Google accounts (lowercase). Empty = deny all.
+	AllowedEmails map[string]bool
 }
 
 type GoogleTokenResponse struct {
@@ -130,6 +132,10 @@ func (m *Manager) AuthenticateGoogleUser(code string) (*User, *Token, error) {
 	userInfo, err := m.GetGoogleUserInfo(tokenResp.AccessToken)
 	if err != nil {
 		return nil, nil, err
+	}
+
+	if !userInfo.VerifiedEmail || !m.googleConfig.AllowedEmails[strings.ToLower(userInfo.Email)] {
+		return nil, nil, ErrNotAllowed
 	}
 
 	// Create user object

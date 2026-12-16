@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"time"
 
@@ -137,6 +138,10 @@ func (h *AuthHandler) HandleGoogleCallback(w http.ResponseWriter, r *http.Reques
 
 	// Authenticate with Google
 	user, token, err := h.authManager.AuthenticateGoogleUser(code)
+	if errors.Is(err, auth.ErrNotAllowed) {
+		http.Error(w, "Forbidden", http.StatusForbidden)
+		return
+	}
 	if err != nil {
 		http.Error(w, "Authentication failed: "+err.Error(), http.StatusInternalServerError)
 		return

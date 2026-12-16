@@ -16,6 +16,7 @@ import (
 var (
 	ErrInvalidCredentials = errors.New("invalid credentials")
 	ErrInvalidToken       = errors.New("invalid or expired token")
+	ErrNotAllowed         = errors.New("account is not allowed")
 	ErrNoAuth             = errors.New("no authentication provided")
 )
 
@@ -299,6 +300,12 @@ func LoadConfigFromEnv() *Config {
 			ClientID:     os.Getenv("GOOGLE_CLIENT_ID"),
 			ClientSecret: os.Getenv("GOOGLE_CLIENT_SECRET"),
 			RedirectURL:  os.Getenv("GOOGLE_REDIRECT_URL"),
+		}
+		cfg.GoogleConfig.AllowedEmails = map[string]bool{}
+		for _, e := range strings.Split(os.Getenv("GOOGLE_ALLOWED_EMAILS"), ",") {
+			if e = strings.ToLower(strings.TrimSpace(e)); e != "" {
+				cfg.GoogleConfig.AllowedEmails[e] = true
+			}
 		}
 		if cfg.GoogleConfig.RedirectURL == "" {
 			cfg.GoogleConfig.RedirectURL = "http://localhost:8080/api/auth/google/callback"
