@@ -1,0 +1,1328 @@
+class EasyTracker {
+    constructor() {
+        this.currentProject = null;
+        this.isLocalMode = false;
+        this.hasUnsavedChanges = false;
+        this.autosaveTimer = null;
+        this.requirementsTimer = null;
+        this.eventSource = null;
+        
+        this.initializeElements();
+        this.initializeEventListeners();
+        this.loadAppInfo();
+        this.loadProjects();
+        this.checkClaudeStatus();
+    }
+
+    initializeElements() {
+        // Header elements
+        this.newProjectBtn = document.getElementById('newProjectBtn');
+        this.searchInput = document.getElementById('searchInput');
+        this.themeToggle = document.getElementById('themeToggle');
+        this.modeIndicator = document.getElementById('modeIndicator');
+        
+        // Sidebar elements
+        this.projectsList = document.getElementById('projectsList');
+        
+        // Editor elements
+        this.editorSection = document.getElementById('editorSection');
+        this.welcomeSection = document.getElementById('welcomeSection');
+        this.searchResults = document.getElementById('searchResults');
+        this.editor = document.getElementById('editor');
+        this.preview = document.getElementById('preview');
+        this.saveBtn = document.getElementById('saveBtn');
+        this.todayBtn = document.getElementById('todayBtn');
+        this.conflictBanner = document.getElementById('conflictBanner');
+        this.reloadBtn = document.getElementById('reloadBtn');
+        this.saveMyChangesBtn = document.getElementById('saveMyChangesBtn');
+        
+        // Modal elements
+        this.createProjectModal = document.getElementById('createProjectModal');
+        this.projectNameInput = document.getElementById('projectName');
+        this.confirmCreateBtn = document.getElementById('confirmCreateBtn');
+        this.cancelCreateBtn = document.getElementById('cancelCreateBtn');
+        this.closeModalBtn = document.getElementById('closeModalBtn');
+        
+        // Search elements
+        this.searchContent = document.getElementById('searchContent');
+        this.closeSearchBtn = document.getElementById('closeSearchBtn');
+        
+        // Requirements elements
+        this.requirementsEditor = document.getElementById('requirementsEditor');
+        this.requirementsPreview = document.getElementById('requirementsPreview');
+        this.saveRequirementsBtn = document.getElementById('saveRequirementsBtn');
+        
+        // AI elements
+        this.aiRequirementsBtn = document.getElementById('aiRequirementsBtn');
+        this.aiTasksBtn = document.getElementById('aiTasksBtn');
+        this.requirementsAiMessages = document.getElementById('requirementsAiMessages');
+        this.requirementsAiInput = document.getElementById('requirementsAiInput');
+        this.sendRequirementsAiBtn = document.getElementById('sendRequirementsAiBtn');
+        this.clearRequirementsAiBtn = document.getElementById('clearRequirementsAiBtn');
+        this.tasksAiMessages = document.getElementById('tasksAiMessages');
+        this.tasksAiInput = document.getElementById('tasksAiInput');
+        this.sendTasksAiBtn = document.getElementById('sendTasksAiBtn');
+        this.clearTasksAiBtn = document.getElementById('clearTasksAiBtn');
+        
+        // Tasks view elements
+        this.dateFilter = document.getElementById('dateFilter');
+        this.applyDateFilter = document.getElementById('applyDateFilter');
+        this.clearDateFilter = document.getElementById('clearDateFilter');
+        this.groupByStatus = document.getElementById('groupByStatus');
+        this.tasksContent = document.getElementById('tasksContent');
+        
+        // Section and tab elements
+        this.sectionBtns = document.querySelectorAll('.section-btn');
+        this.tabBtns = document.querySelectorAll('.tab-btn');
+    }
+
+    initializeEventListeners() {
+        // Header events
+        this.newProjectBtn.addEventListener('click', () => this.showCreateProjectModal());
+        this.searchInput.addEventListener('input', (e) => this.handleSearch(e.target.value));
+        this.searchInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                this.clearSearch();
+            }
+        });
+        this.themeToggle.addEventListener('click', () => this.toggleTheme());
+        
+        // Editor events
+        this.editor.addEventListener('input', () => this.handleEditorChange());
+        this.saveBtn.addEventListener('click', () => this.saveCurrentProject());
+        this.todayBtn.addEventListener('click', () => this.insertTodayHeader());
+        this.reloadBtn.addEventListener('click', () => this.reloadCurrentProject());
+        this.saveMyChangesBtn.addEventListener('click', () => this.saveCurrentProject());
+        
+        // Requirements events
+        this.requirementsEditor.addEventListener('input', () => this.handleRequirementsChange());
+        this.saveRequirementsBtn.addEventListener('click', () => this.saveRequirements());
+        
+        // AI events
+        this.aiRequirementsBtn.addEventListener('click', () => this.switchTab('requirements-ai'));
+        this.aiTasksBtn.addEventListener('click', () => this.switchTab('tasks-ai'));
+        this.sendRequirementsAiBtn.addEventListener('click', () => this.sendAiMessage('requirements'));
+        this.clearRequirementsAiBtn.addEventListener('click', () => this.clearAiChat('requirements'));
+        this.sendTasksAiBtn.addEventListener('click', () => this.sendAiMessage('tasks'));
+        this.clearTasksAiBtn.addEventListener('click', () => this.clearAiChat('tasks'));
+        
+        // AI input enter key
+        this.requirementsAiInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                this.sendAiMessage('requirements');
+            }
+        });
+        this.tasksAiInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                this.sendAiMessage('tasks');
+            }
+        });
+        
+        // Modal events
+        this.confirmCreateBtn.addEventListener('click', () => this.createProject());
+        this.cancelCreateBtn.addEventListener('click', () => this.hideCreateProjectModal());
+        this.closeModalBtn.addEventListener('click', () => this.hideCreateProjectModal());
+        this.projectNameInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                this.createProject();
+            } else if (e.key === 'Escape') {
+                this.hideCreateProjectModal();
+            }
+        });
+        
+        // Search events
+        this.closeSearchBtn.addEventListener('click', () => this.clearSearch());
+        
+        // Tasks view events
+        this.applyDateFilter.addEventListener('click', () => this.loadTasksView());
+        this.clearDateFilter.addEventListener('click', () => {
+            this.dateFilter.value = '';
+            this.loadTasksView();
+        });
+        this.groupByStatus.addEventListener('change', () => this.loadTasksView());
+        this.dateFilter.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                this.loadTasksView();
+            }
+        });
+        
+        // Section events
+        this.sectionBtns.forEach(btn => {
+            btn.addEventListener('click', (e) => this.switchSection(e.target.dataset.section));
+        });
+        
+        // Tab events
+        this.tabBtns.forEach(btn => {
+            btn.addEventListener('click', (e) => this.switchTab(e.target.dataset.tab));
+        });
+        
+        // Keyboard shortcuts
+        document.addEventListener('keydown', (e) => this.handleKeyboard(e));
+        
+        // Handle modal overlay clicks
+        this.createProjectModal.addEventListener('click', (e) => {
+            if (e.target === this.createProjectModal) {
+                this.hideCreateProjectModal();
+            }
+        });
+    }
+
+    async loadAppInfo() {
+        try {
+            const response = await fetch('/api/info');
+            const info = await response.json();
+            
+            this.isLocalMode = info.mode === 'local';
+            
+            if (this.isLocalMode) {
+                this.modeIndicator.textContent = `📁 ${this.shortenPath(info.local_dir)}`;
+                this.modeIndicator.style.display = 'block';
+                this.initializeWatcher();
+            }
+        } catch (error) {
+            console.error('Failed to load app info:', error);
+        }
+    }
+
+    shortenPath(path) {
+        if (path.length <= 30) return path;
+        const home = path.replace(/^\/Users\/[^\/]+/, '~');
+        if (home.length <= 30) return home;
+        
+        const parts = home.split('/');
+        if (parts.length > 3) {
+            return parts[0] + '/.../' + parts.slice(-2).join('/');
+        }
+        
+        return home;
+    }
+
+    initializeWatcher() {
+        if (!this.isLocalMode) return;
+        
+        this.eventSource = new EventSource('/api/watch');
+        
+        this.eventSource.addEventListener('file-changed', (e) => {
+            const data = JSON.parse(e.data);
+            this.handleFileChange(data);
+        });
+        
+        this.eventSource.addEventListener('error', (e) => {
+            console.error('SSE error:', e);
+        });
+    }
+
+    handleFileChange(data) {
+        const { project_id, op } = data;
+        
+        if (op === 'delete' || op === 'create') {
+            // Refresh project list
+            this.loadProjects();
+        }
+        
+        if (this.currentProject && this.currentProject.id === project_id) {
+            if (this.hasUnsavedChanges) {
+                this.showConflictBanner();
+            } else {
+                this.reloadCurrentProject();
+            }
+        }
+    }
+
+    showConflictBanner() {
+        this.conflictBanner.style.display = 'block';
+    }
+
+    hideConflictBanner() {
+        this.conflictBanner.style.display = 'none';
+    }
+
+    async loadProjects() {
+        try {
+            const response = await fetch('/api/projects');
+            const projects = await response.json();
+            
+            this.renderProjectsList(projects);
+        } catch (error) {
+            console.error('Failed to load projects:', error);
+        }
+    }
+
+    renderProjectsList(projects) {
+        this.projectsList.innerHTML = '';
+        
+        if (projects.length === 0) {
+            const emptyItem = document.createElement('li');
+            emptyItem.className = 'project-item';
+            emptyItem.innerHTML = '<div class="project-name" style="color: var(--text-muted);">No projects yet</div>';
+            this.projectsList.appendChild(emptyItem);
+            return;
+        }
+        
+        projects.forEach(project => {
+            const item = document.createElement('li');
+            item.className = 'project-item';
+            item.dataset.projectId = project.id;
+            
+            const updatedAt = new Date(project.updated_at).toLocaleDateString();
+            const size = this.formatFileSize(project.size);
+            
+            item.innerHTML = `
+                <div class="project-info">
+                    <div class="project-name">${this.escapeHtml(project.name)}</div>
+                    <div class="project-meta">${updatedAt} • ${size}</div>
+                </div>
+                <div class="project-actions">
+                    <button class="delete-project-btn" title="Delete project" data-project-id="${project.id}">🗑</button>
+                </div>
+            `;
+            
+            // Обработчик клика на проект (кроме кнопки удаления)
+            item.addEventListener('click', (e) => {
+                if (!e.target.classList.contains('delete-project-btn')) {
+                    this.loadProject(project);
+                }
+            });
+            
+            // Обработчик удаления проекта
+            const deleteBtn = item.querySelector('.delete-project-btn');
+            deleteBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                this.deleteProject(project);
+            });
+            
+            if (this.currentProject && this.currentProject.id === project.id) {
+                item.classList.add('active');
+            }
+            
+            this.projectsList.appendChild(item);
+        });
+    }
+
+    formatFileSize(bytes) {
+        if (bytes === 0) return '0 B';
+        const k = 1024;
+        const sizes = ['B', 'KB', 'MB'];
+        const i = Math.floor(Math.log(bytes) / Math.log(k));
+        return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
+    }
+
+    escapeHtml(text) {
+        const div = document.createElement('div');
+        div.textContent = text;
+        return div.innerHTML;
+    }
+
+    async loadProject(project) {
+        if (this.hasUnsavedChanges) {
+            if (!confirm('You have unsaved changes. Load another project?')) {
+                return;
+            }
+        }
+        
+        try {
+            const response = await fetch(`/api/projects/${project.id}`);
+            if (!response.ok) {
+                throw new Error('Failed to load project');
+            }
+            
+            const content = await response.text();
+            
+            this.currentProject = project;
+            this.editor.value = content;
+            this.hasUnsavedChanges = false;
+            this.hideConflictBanner();
+            
+            this.showEditor();
+            this.updatePreview();
+            this.loadRequirements();
+            this.renderProjectsList(await this.fetchProjects());
+            
+        } catch (error) {
+            console.error('Failed to load project:', error);
+            alert('Failed to load project');
+        }
+    }
+
+    async fetchProjects() {
+        const response = await fetch('/api/projects');
+        return await response.json();
+    }
+
+    showEditor() {
+        this.editorSection.style.display = 'flex';
+        this.welcomeSection.style.display = 'none';
+        this.searchResults.style.display = 'none';
+    }
+
+    showWelcome() {
+        this.editorSection.style.display = 'none';
+        this.welcomeSection.style.display = 'flex';
+        this.searchResults.style.display = 'none';
+    }
+
+    showSearch() {
+        this.editorSection.style.display = 'none';
+        this.welcomeSection.style.display = 'none';
+        this.searchResults.style.display = 'flex';
+    }
+
+    handleEditorChange() {
+        this.hasUnsavedChanges = true;
+        this.scheduleAutosave();
+    }
+
+    scheduleAutosave() {
+        if (this.autosaveTimer) {
+            clearTimeout(this.autosaveTimer);
+        }
+        
+        this.autosaveTimer = setTimeout(() => {
+            this.saveCurrentProject();
+        }, 1500);
+    }
+
+    async saveCurrentProject() {
+        if (!this.currentProject) return;
+        
+        try {
+            const response = await fetch(`/api/projects/${this.currentProject.id}`, {
+                method: 'PUT',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({
+                    content: this.editor.value
+                })
+            });
+            
+            if (!response.ok) {
+                throw new Error('Failed to save project');
+            }
+            
+            this.hasUnsavedChanges = false;
+            this.hideConflictBanner();
+            this.updatePreview();
+            
+        } catch (error) {
+            console.error('Failed to save project:', error);
+            alert('Failed to save project');
+        }
+    }
+
+    async reloadCurrentProject() {
+        if (!this.currentProject) return;
+        
+        try {
+            const response = await fetch(`/api/projects/${this.currentProject.id}`);
+            if (!response.ok) {
+                throw new Error('Failed to reload project');
+            }
+            
+            const content = await response.text();
+            this.editor.value = content;
+            this.hasUnsavedChanges = false;
+            this.hideConflictBanner();
+            this.updatePreview();
+            
+        } catch (error) {
+            console.error('Failed to reload project:', error);
+            alert('Failed to reload project');
+        }
+    }
+
+    insertTodayHeader() {
+        if (!this.currentProject) return;
+        
+        const today = new Date().toISOString().split('T')[0];
+        const header = `## ${today}`;
+        const cursor = this.editor.selectionStart;
+        const content = this.editor.value;
+        
+        // Check if today's header already exists
+        if (content.includes(header)) {
+            // Jump to today's section
+            const index = content.indexOf(header);
+            this.editor.focus();
+            this.editor.setSelectionRange(index, index);
+            return;
+        }
+        
+        // Insert today's header at cursor or end of file
+        const newContent = content.substring(0, cursor) + 
+                          (cursor > 0 && content[cursor - 1] !== '\n' ? '\n\n' : '\n') +
+                          header + '\n\n' +
+                          content.substring(cursor);
+        
+        this.editor.value = newContent;
+        
+        // Position cursor after the header
+        const newCursor = content.substring(0, cursor).length + header.length + 3;
+        this.editor.focus();
+        this.editor.setSelectionRange(newCursor, newCursor);
+        
+        this.handleEditorChange();
+    }
+
+    async updatePreview() {
+        if (!this.currentProject) return;
+        
+        try {
+            const response = await fetch(`/api/projects/${this.currentProject.id}/render`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({
+                    content: this.editor.value
+                })
+            });
+            
+            if (response.ok) {
+                const html = await response.text();
+                this.preview.innerHTML = html;
+            } else {
+                // Fallback: just show the raw markdown in a pre tag
+                this.preview.innerHTML = `<pre>${this.escapeHtml(this.editor.value)}</pre>`;
+            }
+        } catch (error) {
+            console.error('Failed to update preview:', error);
+            // Fallback: just show the raw markdown in a pre tag
+            this.preview.innerHTML = `<pre>${this.escapeHtml(this.editor.value)}</pre>`;
+        }
+    }
+
+    switchTab(tab) {
+        // Update tab buttons
+        this.tabBtns.forEach(btn => {
+            btn.classList.toggle('active', btn.dataset.tab === tab);
+        });
+        
+        // Update panes
+        document.querySelectorAll('.editor-pane').forEach(pane => {
+            pane.classList.toggle('active', pane.dataset.pane === tab);
+        });
+        
+        if (tab === 'preview') {
+            this.updatePreview();
+        } else if (tab === 'tasks-view') {
+            this.loadTasksView();
+        } else if (tab === 'requirements-preview') {
+            this.updateRequirementsPreview();
+        }
+    }
+
+    async handleSearch(query) {
+        if (!query.trim()) {
+            if (this.currentProject) {
+                this.showEditor();
+            } else {
+                this.showWelcome();
+            }
+            return;
+        }
+        
+        try {
+            const response = await fetch(`/api/search?q=${encodeURIComponent(query)}`);
+            const data = await response.json();
+            
+            this.renderSearchResults(data);
+            this.showSearch();
+            
+        } catch (error) {
+            console.error('Search failed:', error);
+        }
+    }
+
+    renderSearchResults(data) {
+        const { query, results } = data;
+        
+        if (results.length === 0) {
+            this.searchContent.innerHTML = `
+                <div class="search-result">
+                    <div class="search-result-header">No results found for "${query}"</div>
+                </div>
+            `;
+            return;
+        }
+        
+        this.searchContent.innerHTML = results.map(result => `
+            <div class="search-result" onclick="app.openSearchResult('${result.project_id}', ${result.line_number})">
+                <div class="search-result-header">
+                    ${this.escapeHtml(result.project_name)} (line ${result.line_number})
+                </div>
+                <div class="search-result-line">
+                    ${this.highlightSearchTerm(result.line, query)}
+                </div>
+                <div class="search-result-context">
+                    <pre>${result.context.map(line => this.escapeHtml(line)).join('\n')}</pre>
+                </div>
+            </div>
+        `).join('');
+    }
+
+    highlightSearchTerm(text, term) {
+        const escaped = this.escapeHtml(text);
+        const regex = new RegExp(`(${this.escapeRegex(term)})`, 'gi');
+        return escaped.replace(regex, '<mark>$1</mark>');
+    }
+
+    escapeRegex(string) {
+        return string.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    }
+
+    async openSearchResult(projectId, lineNumber) {
+        // Find and load the project
+        const projects = await this.fetchProjects();
+        const project = projects.find(p => p.id === projectId);
+        
+        if (project) {
+            await this.loadProject(project);
+            
+            // Jump to the line (approximate)
+            setTimeout(() => {
+                const lines = this.editor.value.split('\n');
+                let position = 0;
+                for (let i = 0; i < lineNumber - 1 && i < lines.length; i++) {
+                    position += lines[i].length + 1; // +1 for newline
+                }
+                
+                this.editor.focus();
+                this.editor.setSelectionRange(position, position);
+            }, 100);
+        }
+    }
+
+    clearSearch() {
+        this.searchInput.value = '';
+        if (this.currentProject) {
+            this.showEditor();
+        } else {
+            this.showWelcome();
+        }
+    }
+
+    showCreateProjectModal() {
+        this.createProjectModal.style.display = 'flex';
+        this.projectNameInput.value = '';
+        this.projectNameInput.focus();
+    }
+
+    hideCreateProjectModal() {
+        this.createProjectModal.style.display = 'none';
+    }
+
+    async createProject() {
+        const name = this.projectNameInput.value.trim();
+        
+        if (!name) {
+            alert('Please enter a project name');
+            return;
+        }
+        
+        try {
+            const response = await fetch('/api/projects', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({ name })
+            });
+            
+            if (!response.ok) {
+                const error = await response.json();
+                throw new Error(error.error || 'Failed to create project');
+            }
+            
+            const result = await response.json();
+            
+            this.hideCreateProjectModal();
+            this.loadProjects();
+            
+            // Load the new project
+            setTimeout(async () => {
+                const projects = await this.fetchProjects();
+                const project = projects.find(p => p.id === result.id);
+                if (project) {
+                    this.loadProject(project);
+                }
+            }, 100);
+            
+        } catch (error) {
+            console.error('Failed to create project:', error);
+            alert(error.message);
+        }
+    }
+
+    async deleteProject(project) {
+        const confirmMessage = `Are you sure you want to delete "${project.name}"?\n\nThis action cannot be undone.`;
+        
+        if (!confirm(confirmMessage)) {
+            return;
+        }
+        
+        try {
+            const response = await fetch(`/api/projects/${project.id}`, {
+                method: 'DELETE'
+            });
+            
+            if (!response.ok) {
+                const error = await response.json();
+                throw new Error(error.error || 'Failed to delete project');
+            }
+            
+            // If we were viewing this project, show welcome screen
+            if (this.currentProject && this.currentProject.id === project.id) {
+                this.currentProject = null;
+                this.editor.value = '';
+                this.hasUnsavedChanges = false;
+                this.hideConflictBanner();
+                this.showWelcome();
+            }
+            
+            // Refresh project list
+            this.loadProjects();
+            
+        } catch (error) {
+            console.error('Failed to delete project:', error);
+            alert(error.message);
+        }
+    }
+
+    toggleTheme() {
+        const app = document.querySelector('.app');
+        const currentTheme = app.dataset.theme;
+        const newTheme = currentTheme === 'dark' ? 'light' : 'dark';
+        
+        app.dataset.theme = newTheme;
+        this.themeToggle.textContent = newTheme === 'dark' ? '🌙' : '☀️';
+        
+        // Save theme preference
+        localStorage.setItem('theme', newTheme);
+    }
+
+    loadTheme() {
+        const savedTheme = localStorage.getItem('theme') || 'dark';
+        const app = document.querySelector('.app');
+        
+        app.dataset.theme = savedTheme;
+        this.themeToggle.textContent = savedTheme === 'dark' ? '🌙' : '☀️';
+    }
+
+    handleKeyboard(e) {
+        // Ctrl/Cmd shortcuts
+        if (e.ctrlKey || e.metaKey) {
+            switch (e.key) {
+                case 's':
+                    e.preventDefault();
+                    this.saveCurrentProject();
+                    break;
+                case 't':
+                    e.preventDefault();
+                    this.insertTodayHeader();
+                    break;
+                case 'd':
+                    e.preventDefault();
+                    this.insertTaskTemplate();
+                    break;
+                case '/':
+                    e.preventDefault();
+                    this.switchTab(this.tabBtns[0].classList.contains('active') ? 'preview' : 'editor');
+                    break;
+                case 'p':
+                    e.preventDefault();
+                    this.searchInput.focus();
+                    break;
+            }
+        }
+        
+        // Escape key
+        if (e.key === 'Escape') {
+            if (this.createProjectModal.style.display === 'flex') {
+                this.hideCreateProjectModal();
+            } else if (this.searchInput === document.activeElement) {
+                this.clearSearch();
+                this.editor.focus();
+            }
+        }
+    }
+
+    insertTaskTemplate() {
+        if (!this.currentProject) return;
+        
+        const cursor = this.editor.selectionStart;
+        const content = this.editor.value;
+        const template = '- [ ] ';
+        
+        const newContent = content.substring(0, cursor) + template + content.substring(cursor);
+        this.editor.value = newContent;
+        
+        // Position cursor after template
+        const newCursor = cursor + template.length;
+        this.editor.focus();
+        this.editor.setSelectionRange(newCursor, newCursor);
+        
+        this.handleEditorChange();
+    }
+
+    async loadTasksView() {
+        if (!this.currentProject) {
+            this.tasksContent.innerHTML = '<div class="no-tasks">No project selected</div>';
+            return;
+        }
+
+        try {
+            const params = new URLSearchParams();
+            
+            const dateFilter = this.dateFilter.value.trim();
+            if (dateFilter) {
+                params.append('todate', dateFilter);
+            }
+            
+            if (this.groupByStatus.checked) {
+                params.append('group', 'status');
+            }
+
+            const url = `/api/projects/${this.currentProject.id}/tasks${params.toString() ? '?' + params.toString() : ''}`;
+            const response = await fetch(url);
+            
+            if (!response.ok) {
+                throw new Error('Failed to load tasks');
+            }
+            
+            const data = await response.json();
+            this.renderTasksView(data);
+            
+        } catch (error) {
+            console.error('Failed to load tasks:', error);
+            this.tasksContent.innerHTML = '<div class="no-tasks">Failed to load tasks</div>';
+        }
+    }
+
+    renderTasksView(data) {
+        if (data.total === 0) {
+            this.tasksContent.innerHTML = '<div class="no-tasks">No tasks found</div>';
+            return;
+        }
+
+        let html = `<div class="tasks-summary">Total tasks: ${data.total}</div>`;
+
+        if (data.grouped) {
+            // Render grouped tasks
+            const groups = data.groups;
+            for (const [status, groupData] of Object.entries(groups)) {
+                if (groupData.count > 0) {
+                    html += this.renderTaskGroup(groupData.title, groupData.tasks);
+                }
+            }
+        } else {
+            // Render flat list
+            html += this.renderTaskList(data.tasks);
+        }
+
+        this.tasksContent.innerHTML = html;
+    }
+
+    renderTaskGroup(title, tasks) {
+        return `
+            <div class="task-group">
+                <div class="task-group-header">
+                    <div class="task-group-title">${title}</div>
+                    <div class="task-group-count">${tasks.length}</div>
+                </div>
+                ${this.renderTaskList(tasks)}
+            </div>
+        `;
+    }
+
+    renderTaskList(tasks) {
+        return tasks.map(task => this.renderTaskItem(task)).join('');
+    }
+
+    renderTaskItem(task) {
+        const statusIcon = this.getStatusIcon(task.status);
+        const metaTags = this.renderTaskMeta(task);
+        const note = task.note ? `<div class="task-note">${this.escapeHtml(task.note)}</div>` : '';
+        
+        return `
+            <div class="task-item">
+                <div class="task-item-header">
+                    <div class="task-status-icon ${task.status}">${statusIcon}</div>
+                    <div class="task-text">${this.escapeHtml(task.text)}</div>
+                    ${task.date ? `<div class="task-date">${task.date}</div>` : ''}
+                </div>
+                ${metaTags ? `<div class="task-meta">${metaTags}</div>` : ''}
+                ${note}
+            </div>
+        `;
+    }
+
+    getStatusIcon(status) {
+        switch (status) {
+            case 'done':
+                return '✓';
+            case 'paused':
+                return '⏸';
+            default:
+                return '';
+        }
+    }
+
+    renderTaskMeta(task) {
+        let meta = [];
+        
+        if (task.tags && task.tags.length > 0) {
+            meta.push(...task.tags.map(tag => `<span class="task-tag">#${tag}</span>`));
+        }
+        
+        if (task.assignee) {
+            meta.push(`<span class="task-assignee">@${task.assignee}</span>`);
+        }
+        
+        if (task.priority) {
+            meta.push(`<span class="task-priority ${task.priority}">!${task.priority}</span>`);
+        }
+        
+        return meta.join('');
+    }
+
+    // Requirements functionality
+    handleRequirementsChange() {
+        this.hasUnsavedChanges = true;
+        this.debouncedSaveRequirements();
+    }
+
+    debouncedSaveRequirements() {
+        clearTimeout(this.requirementsTimer);
+        this.requirementsTimer = setTimeout(() => {
+            this.saveRequirements();
+        }, 1500);
+    }
+
+    async saveRequirements() {
+        if (!this.currentProject) return;
+
+        try {
+            const content = this.requirementsEditor.value;
+            const response = await fetch(`/api/projects/${this.currentProject.id}/requirements`, {
+                method: 'PUT',
+                headers: {
+                    'Content-Type': 'text/plain'
+                },
+                body: content
+            });
+
+            if (response.ok) {
+                this.hasUnsavedChanges = false;
+                this.hideConflictBanner();
+                console.log('Requirements saved');
+                this.updateRequirementsPreview();
+            } else {
+                console.error('Failed to save requirements');
+            }
+        } catch (error) {
+            console.error('Failed to save requirements:', error);
+        }
+    }
+
+    async loadRequirements() {
+        if (!this.currentProject) return;
+
+        try {
+            const response = await fetch(`/api/projects/${this.currentProject.id}/requirements`);
+            if (response.ok) {
+                const content = await response.text();
+                this.requirementsEditor.value = content;
+                this.updateRequirementsPreview();
+                this.hasUnsavedChanges = false;
+            }
+        } catch (error) {
+            console.error('Failed to load requirements:', error);
+        }
+    }
+
+    async updateRequirementsPreview() {
+        if (!this.currentProject) return;
+
+        try {
+            const content = this.requirementsEditor.value;
+            const response = await fetch(`/api/projects/${this.currentProject.id}/render`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'text/plain'
+                },
+                body: content
+            });
+
+            if (response.ok) {
+                const html = await response.text();
+                this.requirementsPreview.innerHTML = html;
+            }
+        } catch (error) {
+            console.error('Failed to update requirements preview:', error);
+        }
+    }
+
+    // Section switching functionality
+    switchSection(sectionName) {
+        // Update section buttons
+        this.sectionBtns.forEach(btn => {
+            btn.classList.remove('active');
+            if (btn.dataset.section === sectionName) {
+                btn.classList.add('active');
+            }
+        });
+
+        // Update section content
+        document.querySelectorAll('.project-section').forEach(section => {
+            section.classList.remove('active');
+            if (section.dataset.sectionContent === sectionName) {
+                section.classList.add('active');
+            }
+        });
+
+        // Load appropriate content
+        if (sectionName === 'requirements') {
+            this.loadRequirements();
+        } else if (sectionName === 'tasks') {
+            // Tasks content is loaded when project is opened
+            // Check if we need to update the tasks view
+            if (document.querySelector('[data-tab="tasks-view"].active')) {
+                this.loadTasksView();
+            }
+        }
+    }
+
+    // AI Chat functionality (moved below)
+
+    async getProjectContext() {
+        if (!this.currentProject) return '';
+        
+        try {
+            const response = await fetch(`/api/projects/${this.currentProject.id}/context`);
+            const context = await response.json();
+            return context.summary || '';
+        } catch (error) {
+            console.error('Failed to get project context:', error);
+            return '';
+        }
+    }
+
+    addAiMessage(container, sender, content) {
+        const messageDiv = document.createElement('div');
+        messageDiv.className = `ai-message ${sender}`;
+        
+        const avatar = document.createElement('div');
+        avatar.className = 'ai-avatar';
+        avatar.textContent = sender === 'user' ? '👤' : '🤖';
+        
+        const contentDiv = document.createElement('div');
+        contentDiv.className = 'ai-content';
+        
+        if (sender === 'ai') {
+            // Parse markdown-like content for AI responses
+            contentDiv.innerHTML = this.parseAiResponse(content);
+        } else {
+            contentDiv.innerHTML = this.escapeHtml(content).replace(/\n/g, '<br>');
+        }
+        
+        messageDiv.appendChild(avatar);
+        messageDiv.appendChild(contentDiv);
+        
+        container.appendChild(messageDiv);
+        container.scrollTop = container.scrollHeight;
+    }
+
+    parseAiResponse(content) {
+        // Simple markdown parsing for AI responses
+        return content
+            .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+            .replace(/\*(.*?)\*/g, '<em>$1</em>')
+            .replace(/`(.*?)`/g, '<code>$1</code>')
+            .replace(/^- (.*$)/gim, '<li>$1</li>')
+            .replace(/(<li>.*<\/li>)/s, '<ul>$1</ul>')
+            .replace(/\n\n/g, '</p><p>')
+            .replace(/^(.*)$/gm, '<p>$1</p>')
+            .replace(/<p><\/p>/g, '')
+            .replace(/<p>(<ul>)/g, '$1')
+            .replace(/(<\/ul>)<\/p>/g, '$1');
+    }
+
+    showTypingIndicator(container) {
+        const typingDiv = document.createElement('div');
+        typingDiv.className = 'ai-message ai';
+        
+        const avatar = document.createElement('div');
+        avatar.className = 'ai-avatar';
+        avatar.textContent = '🤖';
+        
+        const contentDiv = document.createElement('div');
+        contentDiv.className = 'ai-content';
+        contentDiv.innerHTML = `
+            <div class="ai-typing active">
+                Claude is typing
+                <div class="ai-typing-dots">
+                    <div class="ai-typing-dot"></div>
+                    <div class="ai-typing-dot"></div>
+                    <div class="ai-typing-dot"></div>
+                </div>
+            </div>
+        `;
+        
+        typingDiv.appendChild(avatar);
+        typingDiv.appendChild(contentDiv);
+        container.appendChild(typingDiv);
+        container.scrollTop = container.scrollHeight;
+        
+        return typingDiv;
+    }
+
+    addActionButtons(container, response, type) {
+        // Check if response contains structured content that can be applied
+        if (response.includes('##') || response.includes('- [')) {
+            const actionsDiv = document.createElement('div');
+            actionsDiv.className = 'ai-message ai';
+            
+            const avatar = document.createElement('div');
+            avatar.className = 'ai-avatar';
+            avatar.textContent = '⚡';
+            
+            const contentDiv = document.createElement('div');
+            contentDiv.className = 'ai-content';
+            contentDiv.innerHTML = `
+                <p>Would you like me to apply this content to your project?</p>
+                <div style="margin-top: 12px; display: flex; gap: 8px;">
+                    <button class="btn btn-sm btn-primary" onclick="app.applyAiSuggestion('${type}', \`${response.replace(/`/g, '\\`')}\`)">
+                        Apply to ${type === 'requirements' ? 'Requirements' : 'Tasks'}
+                    </button>
+                    <button class="btn btn-sm btn-secondary" onclick="this.parentElement.parentElement.parentElement.parentElement.remove()">
+                        Dismiss
+                    </button>
+                </div>
+            `;
+            
+            actionsDiv.appendChild(avatar);
+            actionsDiv.appendChild(contentDiv);
+            container.appendChild(actionsDiv);
+            container.scrollTop = container.scrollHeight;
+        }
+    }
+
+    async applyAiSuggestion(type, content) {
+        if (type === 'requirements') {
+            this.requirementsEditor.value = content;
+            this.handleRequirementsChange();
+            this.switchTab('requirements-editor');
+        } else if (type === 'tasks') {
+            this.editor.value = content;
+            this.handleEditorChange();
+            this.switchTab('editor');
+        }
+    }
+
+    clearAiChat(type) {
+        const messages = type === 'requirements' ? this.requirementsAiMessages : this.tasksAiMessages;
+        
+        // Keep only the welcome message
+        const welcomeMessage = messages.querySelector('.ai-welcome-message');
+        messages.innerHTML = '';
+        if (welcomeMessage) {
+            messages.appendChild(welcomeMessage);
+        }
+    }
+
+    async checkClaudeStatus() {
+        try {
+            const response = await fetch('/api/claude/status');
+            const status = await response.json();
+            
+            this.claudeStatus = status;
+            this.updateAiButtonsStatus();
+            
+        } catch (error) {
+            console.error('Failed to check Claude status:', error);
+            this.claudeStatus = { configured: false, status: 'error' };
+            this.updateAiButtonsStatus();
+        }
+    }
+
+    updateAiButtonsStatus() {
+        const buttons = [this.aiRequirementsBtn, this.aiTasksBtn];
+        
+        buttons.forEach(btn => {
+            if (!btn) return;
+            
+            if (!this.claudeStatus.configured) {
+                btn.title = 'Claude API не настроен. Нажмите для инструкций.';
+                btn.style.opacity = '0.7';
+            } else {
+                btn.title = 'Claude AI Assistant готов к работе';
+                btn.style.opacity = '1';
+            }
+        });
+    }
+
+    async sendAiMessage(type) {
+        // Проверяем статус Claude перед отправкой
+        if (!this.claudeStatus?.configured) {
+            const messages = type === 'requirements' ? this.requirementsAiMessages : this.tasksAiMessages;
+            this.addAiMessage(messages, 'ai', this.getClaudeSetupMessage());
+            return;
+        }
+
+        const input = type === 'requirements' ? this.requirementsAiInput : this.tasksAiInput;
+        const messages = type === 'requirements' ? this.requirementsAiMessages : this.tasksAiMessages;
+        const sendBtn = type === 'requirements' ? this.sendRequirementsAiBtn : this.sendTasksAiBtn;
+        
+        const message = input.value.trim();
+        if (!message) return;
+
+        // Disable send button
+        sendBtn.disabled = true;
+        sendBtn.textContent = 'Sending...';
+
+        // Add user message to chat
+        this.addAiMessage(messages, 'user', message);
+        
+        // Clear input
+        input.value = '';
+        
+        // Show typing indicator
+        const typingDiv = this.showTypingIndicator(messages);
+
+        try {
+            // Get project context
+            const context = await this.getProjectContext();
+            
+            // Send message to Claude
+            const response = await fetch('/api/claude/chat', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                    message: message,
+                    project_id: this.currentProject?.id,
+                    context: context,
+                    request_type: type
+                })
+            });
+
+            const result = await response.json();
+            
+            // Remove typing indicator
+            typingDiv.remove();
+
+            if (result.error) {
+                this.addAiMessage(messages, 'ai', `❌ **Ошибка:** ${result.error}`);
+            } else {
+                this.addAiMessage(messages, 'ai', result.response);
+                // Add action buttons for applying suggestions
+                this.addActionButtons(messages, result.response, type);
+            }
+
+        } catch (error) {
+            // Remove typing indicator
+            typingDiv.remove();
+            this.addAiMessage(messages, 'ai', `❌ **Ошибка соединения:** ${error.message}\n\nПроверьте настройки Claude API и подключение к интернету.`);
+        }
+
+        // Re-enable send button
+        sendBtn.disabled = false;
+        sendBtn.textContent = 'Send';
+    }
+
+    getClaudeSetupMessage() {
+        return `🔧 **Claude API не настроен**
+
+Для использования AI-ассистента необходимо настроить интеграцию с Claude API:
+
+1. **Получите API ключ** на https://console.anthropic.com
+2. **Установите переменную окружения:**
+   - **MacOS/Linux:** \`export CLAUDE_API_KEY=your-api-key\`
+   - **Windows:** \`set CLAUDE_API_KEY=your-api-key\`
+3. **Перезапустите EasyTracker**
+
+После настройки вы сможете:
+- Генерировать requirements для проектов
+- Создавать структурированные задачи  
+- Получать помощь в планировании
+
+*API ключ хранится только в переменной окружения и не передается никому кроме официального API Anthropic.*`;
+    }
+
+    // Экранирование специальных символов для regex
+    escapeRegex(string) {
+        return string.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    }
+
+    // Обработка клика по чекбоксу задачи в preview режиме
+    async toggleTask(checkbox) {
+        const projectId = checkbox.dataset.project;
+        const isChecked = checkbox.checked;
+        
+        if (!projectId || !this.currentProjectId || projectId !== this.currentProjectId) {
+            return;
+        }
+        
+        try {
+            // Получаем текущий контент из редактора
+            const content = this.editor.value;
+            
+            // Найдем строку с этой задачей и обновим её статус
+            const lines = content.split('\n');
+            const taskText = checkbox.nextElementSibling?.textContent?.trim();
+            
+            if (!taskText) {
+                return;
+            }
+            
+            // Ищем задачу по тексту и обновляем статус (поддерживаем вложенность)
+            let updated = false;
+            for (let i = 0; i < lines.length; i++) {
+                const line = lines[i];
+                // Проверяем что строка содержит задачу с нужным текстом (с учетом отступов для вложенности)
+                const taskRegex = new RegExp(`(\\s*)- \\[([ x~])\\]\\s+${this.escapeRegex(taskText)}`);
+                const match = line.match(taskRegex);
+                
+                if (match) {
+                    const indentation = match[1];
+                    if (isChecked) {
+                        lines[i] = `${indentation}- [x] ${taskText}`;
+                    } else {
+                        lines[i] = `${indentation}- [ ] ${taskText}`;
+                    }
+                    updated = true;
+                    break;
+                }
+            }
+            
+            if (updated) {
+                const newContent = lines.join('\n');
+                
+                // Обновляем редактор
+                this.editor.value = newContent;
+                
+                // Сохраняем изменения
+                await this.saveProject();
+                
+                // Обновляем preview
+                if (this.tabBtns.find(btn => btn.dataset.tab === 'preview' && btn.classList.contains('active'))) {
+                    this.updatePreview();
+                }
+            }
+        } catch (error) {
+            console.error('Error toggling task:', error);
+            // Откатываем состояние чекбокса при ошибке
+            checkbox.checked = !checkbox.checked;
+        }
+    }
+}
+
+// Initialize app when DOM is ready
+document.addEventListener('DOMContentLoaded', () => {
+    window.app = new EasyTracker();
+    app.loadTheme();
+});

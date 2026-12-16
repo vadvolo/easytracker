@@ -1,0 +1,177 @@
+# EasyTracker
+
+EasyTracker — минималистичный инструмент ведения задач и проектов в формате Markdown-лога. 
+
+## Особенности
+
+- **Markdown-формат**: Задачи хранятся в простых .md файлах
+- **Два режима работы**: Server mode (собственные файлы) и Local mode (работа с существующими папками)
+- **Live-reload**: В local mode изменения видны в реальном времени
+- **Веб-интерфейс**: Удобный редактор с предпросмотром
+- **Управление проектами**: Создание, редактирование и удаление проектов
+- **Поиск**: Полнотекстовый поиск по всем проектам
+- **Документация синтаксиса**: Встроенное руководство по синтаксису
+- **Горячие клавиши**: Быстрое создание задач и навигация
+
+## Формат задач
+
+```markdown
+## 2025-06-12
+
+- [x] Выполненная задача
+- [ ] Открытая задача #backend @john !high
+- [~] Отложенная задача
+  > Заметка к задаче
+```
+
+**Соглашения:**
+- `[x]` — выполнено
+- `[ ]` — открыто  
+- `[~]` — отложено
+- `#tag` — тег/категория
+- `@person` — ответственный
+- `!high/med/low` — приоритет
+- `> текст` — заметка
+
+## Установка и запуск
+
+### Компиляция из исходников
+
+```bash
+git clone <repository>
+cd easytracker
+go build -o easytracker .
+```
+
+### Server Mode (по умолчанию)
+
+```bash
+./easytracker
+# Сервер запустится на http://localhost:8080
+# Файлы проектов сохраняются в ./data/
+# Документация доступна по адресу http://localhost:8080/docs.html
+```
+
+### Local Mode
+
+```bash
+# Укажите существующую папку с .md/.txt файлами
+./easytracker --local /Users/me/notes/work
+
+# Или через переменную окружения
+LOCAL_DIR=/Users/me/notes/work ./easytracker
+```
+
+## Конфигурация
+
+Настройки через переменные окружения:
+
+```bash
+PORT=8080              # порт сервера
+DATA_DIR=./data        # папка для файлов (server mode)
+LOCAL_DIR=             # папка пользователя (local mode)
+EXTENSIONS=.md,.txt    # поддерживаемые расширения
+
+# Аутентификация (опционально)
+AUTH_MODE=none         # none, basic, token, google
+BASIC_USERNAME=admin   # для basic auth
+BASIC_PASSWORD=secret  # для basic auth
+
+# Google OAuth (если AUTH_MODE=google)
+GOOGLE_CLIENT_ID=your-client-id
+GOOGLE_CLIENT_SECRET=your-client-secret
+GOOGLE_REDIRECT_URL=http://localhost:8080/api/auth/google/callback
+```
+
+## Аутентификация
+
+EasyTracker поддерживает несколько режимов аутентификации:
+
+### Без аутентификации (по умолчанию)
+```bash
+AUTH_MODE=none ./easytracker
+```
+
+### Basic Auth
+```bash
+AUTH_MODE=basic \
+BASIC_USERNAME=admin \
+BASIC_PASSWORD=secret \
+./easytracker
+```
+
+### Token Auth
+После входа через Basic Auth или Google OAuth, система генерирует токен доступа. Используйте его в заголовке:
+```
+Authorization: Bearer <token>
+```
+
+### Google OAuth
+1. Создайте OAuth 2.0 клиент в [Google Cloud Console](https://console.cloud.google.com)
+2. Добавьте redirect URI: `http://localhost:8080/api/auth/google/callback`
+3. Запустите с параметрами:
+```bash
+AUTH_MODE=google \
+GOOGLE_CLIENT_ID=your-id.apps.googleusercontent.com \
+GOOGLE_CLIENT_SECRET=your-secret \
+./easytracker
+```
+
+## Горячие клавиши
+
+- `Ctrl+S` — сохранить
+- `Ctrl+T` — вставить заголовок сегодняшней даты
+- `Ctrl+D` — создать новую задачу `- [ ] `
+- `Ctrl+/` — переключить Editor/Preview
+- `Ctrl+P` — фокус на поиск
+- `Esc` — закрыть модалки/очистить поиск
+
+## API
+
+### Проекты
+- `GET /api/projects` — список проектов
+- `POST /api/projects` — создать проект
+- `GET /api/projects/{id}` — содержимое проекта
+- `PUT /api/projects/{id}` — обновить проект
+- `DELETE /api/projects/{id}` — удалить проект
+
+### Записи и рендеринг
+- `GET /api/projects/{id}/entries` — парсинг задач в JSON
+- `GET /api/projects/{id}/render` — HTML-рендер
+- `POST /api/projects/{id}/entries` — добавить запись
+
+### Поиск и система
+- `GET /api/search?q=запрос` — поиск по проектам
+- `GET /api/info` — информация о режиме работы
+- `GET /api/watch` — SSE поток (только local mode)
+
+## Local Mode
+
+В local mode EasyTracker работает как тонкая прослойка между браузером и вашими файлами. Вы можете одновременно редактировать файлы в EasyTracker и в любом внешнем редакторе (VSCode, Obsidian, Vim) — изменения синхронизируются в реальном времени.
+
+Поддерживаются файлы с расширениями `.md` и `.txt`.
+
+## Архитектура
+
+- **Backend**: Go с минимальными зависимостями
+- **Frontend**: Vanilla JS + HTML/CSS
+- **Хранилище**: Файловая система (один проект = один .md файл)
+- **API**: REST JSON over HTTP
+- **Markdown**: goldmark для HTML-рендеринга
+
+## Разработка
+
+```bash
+# Запуск в development режиме
+go run main.go
+
+# Тесты
+go test ./...
+
+# Форматирование кода
+gofmt -w .
+```
+
+## Лицензия
+
+MIT License

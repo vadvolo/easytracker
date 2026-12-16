@@ -1,0 +1,280 @@
+package storage
+
+import (
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+
+	"easytracker/internal/model"
+)
+
+var (
+	// Регулярные выражения для парсинга
+	dateHeaderRegex = regexp.MustCompile(`^## (\d{4}-\d{2}-\d{2})`)
+	taskRegex       = regexp.MustCompile(`^- \[([x~\s])\] (.+)`)
+	tagRegex        = regexp.MustCompile(`#(\w+)`)
+	assigneeRegex   = regexp.MustCompile(`@(\w+)`)
+	priorityRegex   = regexp.MustCompile(`!(high|med|low)`)
+	noteRegex       = regexp.MustCompile(`^> (.+)`)
+)
+
+func ParseLog(content string) ([]model.Entry, error) {
+	lines := strings.Split(content, "\n")
+	var entries []model.Entry
+	var currentDate string
+	var lastEntry *model.Entry
+
+	for lineNum, line := range lines {
+		line = strings.TrimSpace(line)
+
+		// Проверяем заголовок даты
+		if match := dateHeaderRegex.FindStringSubmatch(line); match != nil {
+			currentDate = match[1]
+			continue
+		}
+
+		// Проверяем задачу
+		if match := taskRegex.FindStringSubmatch(line); match != nil {
+			status := match[1]
+			text := match[2]
+
+			entry := parseEntry(lineNum+1, currentDate, status, text, line)
+			entries = append(entries, entry)
+			lastEntry = &entries[len(entries)-1]
+			continue
+		}
+
+		// Проверяем заметку к предыдущей задаче
+		if lastEntry != nil && noteRegex.MatchString(line) {
+			if match := noteRegex.FindStringSubmatch(line); match != nil {
+				lastEntry.Note = match[1]
+			}
+			continue
+		}
+
+		// Любая другая строка сбрасывает контекст последней задачи
+		if line != "" {
+			lastEntry = nil
+		}
+	}
+
+	return entries, nil
+}
+
+func parseEntry(lineNum int, date, status, text, raw string) model.Entry {
+	entry := model.Entry{
+		ID:   strconv.Itoa(lineNum),
+		Date: date,
+		Text: cleanText(text),
+		Raw:  raw,
+	}
+
+	// Парсим статус
+	switch status {
+	case "x":
+		entry.Status = "done"
+	case "~":
+		entry.Status = "paused"
+	default:
+		entry.Status = "open"
+	}
+
+	// Извлекаем теги
+	tags := tagRegex.FindAllStringSubmatch(text, -1)
+	for _, tag := range tags {
+		entry.Tags = append(entry.Tags, tag[1])
+	}
+
+	// Извлекаем назначенного
+	if match := assigneeRegex.FindStringSubmatch(text); match != nil {
+		entry.Assignee = match[1]
+	}
+
+	// Извлекаем приоритет
+	if match := priorityRegex.FindStringSubmatch(text); match != nil {
+		entry.Priority = match[1]
+	}
+
+	return entry
+}
+
+func cleanText(text string) string {
+	// Убираем теги, назначенных и приоритеты из текста
+	text = tagRegex.ReplaceAllString(text, "")
+	text = assigneeRegex.ReplaceAllString(text, "")
+	text = priorityRegex.ReplaceAllString(text, "")
+
+	// Убираем лишние пробелы
+	text = regexp.MustCompile(`\s+`).ReplaceAllString(text, " ")
+	text = strings.TrimSpace(text)
+
+	return text
+}
+
+func AppendEntry(content, date, text string) string {
+	lines := strings.Split(content, "\n")
+
+	// Ищем существующую секцию с датой
+	dateHeader := "## " + date
+	sectionStart := -1
+	sectionEnd := len(lines)
+
+	for i, line := range lines {
+		if strings.TrimSpace(line) == dateHeader {
+			sectionStart = i
+			// Ищем конец секции (следующий заголовок даты или конец файла)
+			for j := i + 1; j < len(lines); j++ {
+				if dateHeaderRegex.MatchString(strings.TrimSpace(lines[j])) {
+					sectionEnd = j
+					break
+				}
+			}
+			break
+		}
+	}
+
+	newEntry := "- [ ] " + text
+
+	if sectionStart == -1 {
+		// Секция не найдена, добавляем в конец
+		if len(lines) > 0 && lines[len(lines)-1] != "" {
+			lines = append(lines, "")
+		}
+		lines = append(lines, dateHeader, "", newEntry)
+	} else {
+		// Секция найдена, добавляем задачу в конец секции
+		insertPos := sectionEnd
+
+		// Ищем последнюю задачу в секции
+		for i := sectionStart + 1; i < sectionEnd; i++ {
+			if taskRegex.MatchString(strings.TrimSpace(lines[i])) {
+				insertPos = i + 1
+				// Пропускаем заметки к задаче
+				for j := insertPos; j < sectionEnd; j++ {
+					if noteRegex.MatchString(strings.TrimSpace(lines[j])) {
+						insertPos = j + 1
+					} else if strings.TrimSpace(lines[j]) == "" {
+						insertPos = j + 1
+					} else {
+						break
+					}
+				}
+			}
+		}
+
+		// Вставляем новую задачу
+		newLines := make([]string, 0, len(lines)+1)
+		newLines = append(newLines, lines[:insertPos]...)
+		newLines = append(newLines, newEntry)
+		newLines = append(newLines, lines[insertPos:]...)
+		lines = newLines
+	}
+
+	return strings.Join(lines, "\n")
+}
+
+// GetTodayDate - публичная функция для получения сегодняшней даты в формате YYYY-MM-DD
+func GetTodayDate() string {
+	return time.Now().Format("2006-01-02")
+}
+
+// ExtractRequirements - извлекает секцию Requirements из Markdown содержимого
+func ExtractRequirements(content string) string {
+	lines := strings.Split(content, "\n")
+	var requirementsLines []string
+	inRequirements := false
+
+	for _, line := range lines {
+		line = strings.TrimSpace(line)
+
+		// Проверяем начало секции Requirements
+		if strings.ToLower(line) == "## requirements" ||
+			strings.ToLower(line) == "# requirements" {
+			inRequirements = true
+			requirementsLines = append(requirementsLines, line)
+			continue
+		}
+
+		// Если мы в секции requirements
+		if inRequirements {
+			// Проверяем конец секции (новый заголовок уровня 1 или 2)
+			if strings.HasPrefix(line, "## ") && !strings.HasPrefix(strings.ToLower(line), "## requirements") ||
+				strings.HasPrefix(line, "# ") && !strings.HasPrefix(strings.ToLower(line), "# requirements") {
+				break
+			}
+			requirementsLines = append(requirementsLines, line)
+		}
+	}
+
+	if len(requirementsLines) == 0 {
+		return "## Requirements\n\n<!-- Add your project requirements here -->\n"
+	}
+
+	return strings.Join(requirementsLines, "\n")
+}
+
+// UpdateRequirements - обновляет секцию Requirements в Markdown содержимом
+func UpdateRequirements(content, newRequirements string) string {
+	lines := strings.Split(content, "\n")
+	var result []string
+	inRequirements := false
+	requirementsProcessed := false
+
+	for _, line := range lines {
+		trimmed := strings.TrimSpace(line)
+
+		// Проверяем начало секции Requirements
+		if strings.ToLower(trimmed) == "## requirements" ||
+			strings.ToLower(trimmed) == "# requirements" {
+			inRequirements = true
+			// Добавляем новые requirements
+			requirementsLines := strings.Split(newRequirements, "\n")
+			result = append(result, requirementsLines...)
+			requirementsProcessed = true
+			continue
+		}
+
+		// Если мы в секции requirements, пропускаем старые строки
+		if inRequirements {
+			// Проверяем конец секции
+			if strings.HasPrefix(trimmed, "## ") && !strings.HasPrefix(strings.ToLower(trimmed), "## requirements") ||
+				strings.HasPrefix(trimmed, "# ") && !strings.HasPrefix(strings.ToLower(trimmed), "# requirements") {
+				inRequirements = false
+				result = append(result, line)
+			}
+			continue
+		}
+
+		result = append(result, line)
+	}
+
+	// Если секция requirements не была найдена, добавляем её в начало
+	if !requirementsProcessed {
+		titleFound := false
+		var finalResult []string
+
+		for _, line := range result {
+			finalResult = append(finalResult, line)
+
+			// Добавляем requirements после первого заголовка проекта
+			if !titleFound && strings.HasPrefix(strings.TrimSpace(line), "# ") {
+				titleFound = true
+				finalResult = append(finalResult, "")
+				requirementsLines := strings.Split(newRequirements, "\n")
+				finalResult = append(finalResult, requirementsLines...)
+				finalResult = append(finalResult, "")
+			}
+		}
+
+		// Если заголовка нет, добавляем requirements в начало
+		if !titleFound {
+			requirementsLines := strings.Split(newRequirements, "\n")
+			finalResult = append(requirementsLines, finalResult...)
+		}
+
+		result = finalResult
+	}
+
+	return strings.Join(result, "\n")
+}

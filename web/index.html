@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EasyTracker</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="app" data-theme="dark">
+        <header class="header">
+            <div class="header-left">
+                <h1 class="header-title">EasyTracker</h1>
+                <div class="mode-indicator" id="modeIndicator" style="display: none;"></div>
+            </div>
+            <div class="header-right">
+                <button class="btn btn-primary" id="newProjectBtn">+ New Project</button>
+                <div class="search-box">
+                    <input type="text" id="searchInput" placeholder="Search..." />
+                </div>
+                <a href="/docs.html" class="btn btn-secondary" title="Syntax documentation">📖 Docs</a>
+                <button class="btn btn-icon" id="themeToggle" title="Toggle theme">🌙</button>
+            </div>
+        </header>
+
+        <div class="main">
+            <aside class="sidebar">
+                <div class="projects-header">
+                    <h2>Projects</h2>
+                </div>
+                <ul class="projects-list" id="projectsList">
+                    <!-- Projects will be loaded here -->
+                </ul>
+            </aside>
+
+            <main class="content">
+                <div class="editor-section" id="editorSection" style="display: none;">
+                    <div class="project-nav">
+                        <div class="project-sections">
+                            <button class="section-btn active" data-section="requirements">Requirements</button>
+                            <button class="section-btn" data-section="tasks">Tasks</button>
+                        </div>
+                    </div>
+
+                    <!-- Requirements Section -->
+                    <div class="project-section active" data-section-content="requirements">
+                        <div class="section-toolbar">
+                            <div class="toolbar-left">
+                                <button class="btn btn-secondary" id="saveRequirementsBtn">Save Requirements</button>
+                                <button class="btn btn-ai" id="aiRequirementsBtn">🤖 AI Assistant</button>
+                            </div>
+                            <div class="section-tabs">
+                                <button class="tab-btn active" data-tab="requirements-editor">Editor</button>
+                                <button class="tab-btn" data-tab="requirements-preview">Preview</button>
+                                <button class="tab-btn" data-tab="requirements-ai">AI Chat</button>
+                            </div>
+                        </div>
+                        
+                        <div class="section-content">
+                            <div class="editor-pane active" data-pane="requirements-editor">
+                                <textarea id="requirementsEditor" placeholder="Add your project requirements here..."></textarea>
+                            </div>
+                            <div class="editor-pane" data-pane="requirements-preview">
+                                <div id="requirementsPreview" class="preview-content"></div>
+                            </div>
+                            <div class="editor-pane" data-pane="requirements-ai">
+                                <div class="ai-chat-panel">
+                                    <div class="ai-chat-messages" id="requirementsAiMessages">
+                                        <div class="ai-welcome-message">
+                                            <div class="ai-message">
+                                                <div class="ai-avatar">🤖</div>
+                                                <div class="ai-content">
+                                                    <p>Hi! I'm Claude, your AI assistant for writing project requirements.</p>
+                                                    <p>I can help you:</p>
+                                                    <ul>
+                                                        <li>Structure and organize requirements</li>
+                                                        <li>Generate functional and non-functional requirements</li>
+                                                        <li>Review and improve existing requirements</li>
+                                                        <li>Suggest best practices for requirements writing</li>
+                                                    </ul>
+                                                    <p>Just describe your project and I'll help you create clear, comprehensive requirements!</p>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="ai-chat-input">
+                                        <div class="ai-input-container">
+                                            <textarea 
+                                                id="requirementsAiInput" 
+                                                placeholder="Describe your project or ask for help with requirements..."
+                                                rows="3"
+                                            ></textarea>
+                                            <div class="ai-input-actions">
+                                                <button class="btn btn-sm btn-secondary" id="clearRequirementsAiBtn">Clear Chat</button>
+                                                <button class="btn btn-sm btn-primary" id="sendRequirementsAiBtn">Send</button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Tasks Section -->
+                    <div class="project-section" data-section-content="tasks">
+                        <div class="section-toolbar">
+                            <div class="toolbar-left">
+                                <button class="btn btn-secondary" id="saveBtn">Save</button>
+                                <button class="btn btn-secondary" id="todayBtn">Today ▾</button>
+                                <button class="btn btn-ai" id="aiTasksBtn">🤖 AI Assistant</button>
+                            </div>
+                            <div class="section-tabs">
+                                <button class="tab-btn active" data-tab="editor">Editor</button>
+                                <button class="tab-btn" data-tab="preview">Preview</button>
+                                <button class="tab-btn" data-tab="tasks-view">Tasks View</button>
+                                <button class="tab-btn" data-tab="tasks-ai">AI Chat</button>
+                            </div>
+                        </div>
+                        
+                        <div class="conflict-banner" id="conflictBanner" style="display: none;">
+                            <div class="conflict-message">
+                                File changed externally
+                                <div class="conflict-actions">
+                                    <button class="btn btn-sm" id="reloadBtn">Reload from file</button>
+                                    <button class="btn btn-sm btn-primary" id="saveMyChangesBtn">Save my changes</button>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div class="section-content">
+                            <div class="editor-pane active" data-pane="editor">
+                                <textarea id="editor" placeholder="Start writing your markdown here..."></textarea>
+                            </div>
+                            <div class="editor-pane" data-pane="preview">
+                                <div id="preview" class="preview-content"></div>
+                            </div>
+                            <div class="editor-pane" data-pane="tasks-view">
+                                <div class="tasks-view">
+                                    <div class="tasks-filters">
+                                        <div class="filter-group">
+                                            <label for="dateFilter">Filter by date:</label>
+                                            <input type="text" id="dateFilter" placeholder="DD-MM-YYYY, MM-YYYY, or YYYY" />
+                                            <button class="btn btn-sm" id="applyDateFilter">Apply</button>
+                                            <button class="btn btn-sm" id="clearDateFilter">Clear</button>
+                                        </div>
+                                        <div class="filter-group">
+                                            <label>
+                                                <input type="checkbox" id="groupByStatus" />
+                                                Group by status
+                                            </label>
+                                        </div>
+                                    </div>
+                                    <div id="tasksContent" class="tasks-content">
+                                        <!-- Tasks will be loaded here -->
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="editor-pane" data-pane="tasks-ai">
+                                <div class="ai-chat-panel">
+                                    <div class="ai-chat-messages" id="tasksAiMessages">
+                                        <div class="ai-welcome-message">
+                                            <div class="ai-message">
+                                                <div class="ai-avatar">🤖</div>
+                                                <div class="ai-content">
+                                                    <p>Hi! I'm Claude, your AI assistant for creating and managing tasks.</p>
+                                                    <p>I can help you:</p>
+                                                    <ul>
+                                                        <li>Break down complex features into actionable tasks</li>
+                                                        <li>Organize tasks with proper tags and priorities</li>
+                                                        <li>Create task schedules and timelines</li>
+                                                        <li>Suggest task dependencies and workflows</li>
+                                                        <li>Generate tasks from requirements</li>
+                                                    </ul>
+                                                    <p>Describe what you need to build and I'll help you create a structured task list!</p>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="ai-chat-input">
+                                        <div class="ai-input-container">
+                                            <textarea 
+                                                id="tasksAiInput" 
+                                                placeholder="Describe what you want to build or ask for help with task planning..."
+                                                rows="3"
+                                            ></textarea>
+                                            <div class="ai-input-actions">
+                                                <button class="btn btn-sm btn-secondary" id="clearTasksAiBtn">Clear Chat</button>
+                                                <button class="btn btn-sm btn-primary" id="sendTasksAiBtn">Send</button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    </div>
+                </div>
+
+                <div class="welcome-section" id="welcomeSection">
+                    <div class="welcome-content">
+                        <h2>Welcome to EasyTracker</h2>
+                        <p>Select a project from the sidebar or create a new one to get started.</p>
+                        <p>EasyTracker helps you manage tasks and projects using simple Markdown files.</p>
+                        <div class="example">
+                            <h3>Example format:</h3>
+                            <pre>## 2025-06-12
+
+- [x] Completed task
+- [ ] Open task #backend @john !high
+- [~] Paused task
+  > This is a note about the task</pre>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="search-results" id="searchResults" style="display: none;">
+                    <div class="search-header">
+                        <h2>Search Results</h2>
+                        <button class="btn btn-sm" id="closeSearchBtn">✕</button>
+                    </div>
+                    <div class="search-content" id="searchContent">
+                        <!-- Search results will be loaded here -->
+                    </div>
+                </div>
+            </main>
+        </div>
+    </div>
+
+    <!-- Create Project Modal -->
+    <div class="modal-overlay" id="createProjectModal" style="display: none;">
+        <div class="modal">
+            <div class="modal-header">
+                <h3>Create New Project</h3>
+                <button class="btn btn-icon" id="closeModalBtn">✕</button>
+            </div>
+            <div class="modal-body">
+                <label for="projectName">Project Name:</label>
+                <input type="text" id="projectName" placeholder="Enter project name" />
+            </div>
+            <div class="modal-footer">
+                <button class="btn" id="cancelCreateBtn">Cancel</button>
+                <button class="btn btn-primary" id="confirmCreateBtn">Create</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EasyTracker - Syntax Documentation</title>
+    <link rel="stylesheet" href="style.css">
+    <style>
+        /* Override body overflow from main CSS */
+        body {
+            overflow: auto !important;
+        }
+        
+        .docs-container {
+            max-width: 900px;
+            margin: 0 auto;
+            padding: 40px 20px;
+            background: var(--bg-elevated);
+            min-height: 100vh;
+        }
+        
+        .docs-header {
+            text-align: center;
+            margin-bottom: 40px;
+            padding-bottom: 20px;
+            border-bottom: 1px solid var(--border);
+        }
+        
+        .docs-header h1 {
+            font-size: 32px;
+            color: var(--text-primary);
+            margin-bottom: 8px;
+        }
+        
+        .docs-header p {
+            font-size: 16px;
+            color: var(--text-muted);
+        }
+        
+        .back-link {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            color: var(--accent);
+            text-decoration: none;
+            margin-bottom: 20px;
+            font-size: 14px;
+        }
+        
+        .back-link:hover {
+            text-decoration: underline;
+        }
+        
+        .section {
+            margin-bottom: 40px;
+        }
+        
+        .section h2 {
+            font-size: 24px;
+            color: var(--text-primary);
+            margin-bottom: 16px;
+            border-left: 4px solid var(--accent);
+            padding-left: 16px;
+        }
+        
+        .section h3 {
+            font-size: 18px;
+            color: var(--text-primary);
+            margin: 24px 0 12px 0;
+        }
+        
+        .section p, .section li {
+            font-size: 15px;
+            line-height: 1.6;
+            color: var(--text-primary);
+            margin-bottom: 8px;
+        }
+        
+        .section ul {
+            margin: 12px 0;
+            padding-left: 24px;
+        }
+        
+        .example {
+            background: var(--bg-surface);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 16px;
+            margin: 16px 0;
+            position: relative;
+        }
+        
+        .example h4 {
+            font-size: 14px;
+            font-weight: 600;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-bottom: 12px;
+        }
+        
+        .example pre {
+            background: var(--bg-base);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            padding: 12px;
+            margin: 8px 0;
+            overflow-x: auto;
+            font-size: 13px;
+            line-height: 1.4;
+        }
+        
+        .example-result {
+            background: var(--bg-base);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            padding: 12px;
+            margin: 8px 0;
+        }
+        
+        .example-result ul {
+            margin: 0;
+            padding-left: 16px;
+        }
+        
+        .syntax-highlight {
+            background: var(--accent);
+            color: white;
+            padding: 2px 6px;
+            border-radius: 3px;
+            font-family: monospace;
+            font-size: 13px;
+        }
+        
+        .tag {
+            background: var(--accent);
+            color: white;
+            padding: 2px 6px;
+            border-radius: 12px;
+            font-size: 11px;
+            font-weight: 500;
+        }
+        
+        .tag.priority-high { background: var(--high); }
+        .tag.priority-med { background: var(--paused); }
+        .tag.priority-low { background: var(--text-muted); }
+        .tag.status-done { background: var(--done); }
+        .tag.status-paused { background: var(--paused); }
+        
+        .shortcuts-grid {
+            display: grid;
+            grid-template-columns: 1fr 2fr;
+            gap: 12px;
+            background: var(--bg-surface);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 16px;
+            margin: 16px 0;
+        }
+        
+        .shortcut-key {
+            background: var(--bg-base);
+            border: 1px solid var(--border);
+            border-radius: 4px;
+            padding: 4px 8px;
+            font-family: monospace;
+            font-size: 12px;
+            color: var(--text-primary);
+        }
+        
+        .shortcut-desc {
+            color: var(--text-primary);
+            font-size: 14px;
+        }
+        
+        .toc {
+            background: var(--bg-surface);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 20px;
+            margin-bottom: 32px;
+        }
+        
+        .toc h3 {
+            margin: 0 0 12px 0;
+            color: var(--text-primary);
+        }
+        
+        .toc ul {
+            list-style: none;
+            padding: 0;
+            margin: 0;
+        }
+        
+        .toc li {
+            margin: 6px 0;
+        }
+        
+        .toc a {
+            color: var(--accent);
+            text-decoration: none;
+            font-size: 14px;
+        }
+        
+        .toc a:hover {
+            text-decoration: underline;
+        }
+    </style>
+</head>
+<body>
+    <div class="app" data-theme="dark">
+        <div class="docs-container">
+            <a href="/" class="back-link">
+                ← Назад к EasyTracker
+            </a>
+            
+            <div class="docs-header">
+                <h1>EasyTracker Syntax Guide</h1>
+                <p>Полное руководство по синтаксису ведения задач в Markdown</p>
+            </div>
+
+            <div class="toc">
+                <h3>Содержание</h3>
+                <ul>
+                    <li><a href="#basics">Основы синтаксиса</a></li>
+                    <li><a href="#tasks">Задачи и статусы</a></li>
+                    <li><a href="#metadata">Теги, назначения и приоритеты</a></li>
+                    <li><a href="#notes">Заметки к задачам</a></li>
+                    <li><a href="#organization">Организация по датам</a></li>
+                    <li><a href="#shortcuts">Горячие клавиши</a></li>
+                    <li><a href="#examples">Полные примеры</a></li>
+                </ul>
+            </div>
+
+            <section class="section" id="basics">
+                <h2>Основы синтаксиса</h2>
+                <p>EasyTracker использует расширенный Markdown синтаксис для ведения задач. Каждая задача представлена списком с чекбоксом, а дополнительная информация добавляется через специальные маркеры.</p>
+                
+                <div class="example">
+                    <h4>Базовая структура</h4>
+                    <pre># Название проекта
+
+## 2026-06-12
+
+- [ ] Простая задача
+- [x] Выполненная задача
+- [~] Отложенная задача</pre>
+                </div>
+            </section>
+
+            <section class="section" id="tasks">
+                <h2>Задачи и статусы</h2>
+                <p>Задачи создаются с помощью списков с чекбоксами. EasyTracker поддерживает три основных статуса:</p>
+
+                <h3>Статусы задач</h3>
+                <ul>
+                    <li><span class="syntax-highlight">[ ]</span> — Открытая задача <span class="tag">open</span></li>
+                    <li><span class="syntax-highlight">[x]</span> — Выполненная задача <span class="tag status-done">done</span></li>
+                    <li><span class="syntax-highlight">[~]</span> — Отложенная задача <span class="tag status-paused">paused</span></li>
+                </ul>
+
+                <div class="example">
+                    <h4>Пример</h4>
+                    <pre>- [ ] Изучить документацию API
+- [x] Настроить окружение разработки
+- [~] Провести code review
+- [ ] Написать unit тесты</pre>
+                    <div class="example-result">
+                        <ul>
+                            <li>☐ Изучить документацию API</li>
+                            <li>☑ <del>Настроить окружение разработки</del></li>
+                            <li>⏸ <em>Провести code review</em></li>
+                            <li>☐ Написать unit тесты</li>
+                        </ul>
+                    </div>
+                </div>
+            </section>
+
+            <section class="section" id="metadata">
+                <h2>Теги, назначения и приоритеты</h2>
+                <p>К каждой задаче можно добавлять дополнительную информацию с помощью специальных маркеров.</p>
+
+                <h3>Теги <span class="syntax-highlight">#tag</span></h3>
+                <p>Используются для категоризации задач:</p>
+                <div class="example">
+                    <h4>Примеры тегов</h4>
+                    <pre>- [ ] Написать API документацию #docs #backend
+- [ ] Исправить баг в форме #frontend #bug
+- [ ] Провести встречу с командой #meeting #planning</pre>
+                </div>
+
+                <h3>Назначения <span class="syntax-highlight">@person</span></h3>
+                <p>Указывают ответственного за задачу:</p>
+                <div class="example">
+                    <h4>Примеры назначений</h4>
+                    <pre>- [ ] Ревью PR #123 @john
+- [ ] Дизайн главной страницы @anna
+- [ ] Настройка CI/CD @devops</pre>
+                </div>
+
+                <h3>Приоритеты <span class="syntax-highlight">!priority</span></h3>
+                <p>Определяют важность задачи:</p>
+                <ul>
+                    <li><span class="syntax-highlight">!high</span> — Высокий приоритет <span class="tag priority-high">high</span></li>
+                    <li><span class="syntax-highlight">!med</span> — Средний приоритет <span class="tag priority-med">med</span></li>
+                    <li><span class="syntax-highlight">!low</span> — Низкий приоритет <span class="tag priority-low">low</span></li>
+                </ul>
+
+                <div class="example">
+                    <h4>Комбинированный пример</h4>
+                    <pre>- [ ] Исправить критический баг #frontend @alice !high
+- [~] Рефакторинг старого кода #backend @bob !med
+- [ ] Обновить README #docs !low</pre>
+                </div>
+            </section>
+
+            <section class="section" id="notes">
+                <h2>Заметки к задачам</h2>
+                <p>К любой задаче можно добавить заметку или комментарий, используя символ <span class="syntax-highlight">></span> на следующей строке:</p>
+
+                <div class="example">
+                    <h4>Примеры заметок</h4>
+                    <pre>- [ ] Провести код ревью PR #42 @senior
+  > Ждём исправления от автора PR
+
+- [~] Интеграция с платёжной системой #backend !high
+  > Заблокировано до получения API ключей
+
+- [x] Написать документацию для API #docs
+  > Опубликовано в Confluence</pre>
+                </div>
+            </section>
+
+            <section class="section" id="organization">
+                <h2>Организация по датам</h2>
+                <p>EasyTracker организует задачи по датам, используя заголовки второго уровня с форматом YYYY-MM-DD:</p>
+
+                <div class="example">
+                    <h4>Структура по датам</h4>
+                    <pre># Проект разработки
+
+## 2026-06-12
+
+- [x] Планирование спринта #planning
+- [ ] Реализация авторизации #backend @john !high
+- [ ] Дизайн формы регистрации #frontend @anna
+
+## 2026-06-11
+
+- [x] Ретроспектива команды #meeting
+- [x] Код ревью PR #38 @senior
+- [~] Настройка мониторинга #devops
+  > Ждём решение по выбору инструмента</pre>
+                </div>
+
+                <p><strong>Совет:</strong> Используйте кнопку "Today" в интерфейсе или горячую клавишу <span class="syntax-highlight">Ctrl+T</span> для быстрого добавления заголовка с сегодняшней датой.</p>
+            </section>
+
+            <section class="section" id="shortcuts">
+                <h2>Горячие клавиши</h2>
+                <p>EasyTracker предоставляет удобные горячие клавиши для быстрой работы:</p>
+
+                <div class="shortcuts-grid">
+                    <div class="shortcut-key">Ctrl+S</div>
+                    <div class="shortcut-desc">Сохранить проект</div>
+                    
+                    <div class="shortcut-key">Ctrl+T</div>
+                    <div class="shortcut-desc">Вставить заголовок с сегодняшней датой</div>
+                    
+                    <div class="shortcut-key">Ctrl+D</div>
+                    <div class="shortcut-desc">Создать новую задачу (вставить "- [ ] ")</div>
+                    
+                    <div class="shortcut-key">Ctrl+/</div>
+                    <div class="shortcut-desc">Переключить между редактором и предпросмотром</div>
+                    
+                    <div class="shortcut-key">Ctrl+P</div>
+                    <div class="shortcut-desc">Фокус на поиск</div>
+                    
+                    <div class="shortcut-key">Esc</div>
+                    <div class="shortcut-desc">Закрыть модальные окна / очистить поиск</div>
+                </div>
+            </section>
+
+            <section class="section" id="examples">
+                <h2>Полные примеры</h2>
+                
+                <h3>Пример 1: Рабочий проект</h3>
+                <div class="example">
+                    <pre># E-commerce Platform
+
+## 2026-06-12
+
+- [x] Команда планирование #planning @team
+- [ ] Реализация корзины #frontend @alice !high
+  > Требуется интеграция с API оплаты
+- [ ] Настройка базы данных #backend @bob !med
+- [~] Дизайн страницы продукта #design @carol
+  > Ждём финальные макеты от клиента
+
+## 2026-06-11
+
+- [x] Ревью архитектуры системы #architecture @senior
+- [x] Написание unit тестов #testing @alice
+- [x] Деплой на staging #devops @bob</pre>
+                </div>
+
+                <h3>Пример 2: Личные задачи</h3>
+                <div class="example">
+                    <pre># Личные дела
+
+## 2026-06-12
+
+- [ ] Купить продукты #shopping !high
+- [ ] Позвонить маме #personal
+- [~] Записаться к врачу #health
+  > Нужно дождаться направления
+- [ ] Прочитать книгу "Clean Code" #learning !low
+
+## 2026-06-11
+
+- [x] Тренировка в зале #health
+- [x] Оплатить коммунальные услуги #bills
+- [x] Встреча с друзьями #social</pre>
+                </div>
+
+                <h3>Пример 3: Командный проект</h3>
+                <div class="example">
+                    <pre># Мобильное приложение
+
+## 2026-06-12
+
+- [ ] Дизайн onboarding экранов #design @anna !high
+  > Срок: до пятницы для ревью
+- [x] Настройка push уведомлений #backend @john
+- [ ] Тестирование на iOS #testing @carol !med
+- [ ] Написание release notes #docs @team !low
+
+## 2026-06-10
+
+- [x] Исправление краша при запуске #bug @john !high
+- [x] Обновление зависимостей #maintenance @bob
+- [~] Локализация на испанский #i18n @anna
+  > Ожидаем переводы от внешней команды</pre>
+                </div>
+            </section>
+
+            <div style="text-align: center; margin-top: 40px; padding-top: 20px; border-top: 1px solid var(--border);">
+                <p style="color: var(--text-muted); font-size: 14px;">
+                    Создано с помощью EasyTracker — минималистичного инструмента управления задачами в Markdown
+                </p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Load theme from localStorage
+        const savedTheme = localStorage.getItem('theme') || 'dark';
+        document.querySelector('.app').dataset.theme = savedTheme;
+        
+        // Smooth scrolling for anchor links
+        document.querySelectorAll('a[href^="#"]').forEach(anchor => {
+            anchor.addEventListener('click', function (e) {
+                e.preventDefault();
+                const target = document.querySelector(this.getAttribute('href'));
+                if (target) {
+                    target.scrollIntoView({
+                        behavior: 'smooth',
+                        block: 'start'
+                    });
+                }
+            });
+        });
+    </script>
+</body>
+</html>
