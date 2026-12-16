@@ -129,6 +129,16 @@ func main() {
 				default:
 					http.NotFound(w, r)
 				}
+			case "architecture":
+				// /api/projects/{id}/architecture
+				switch r.Method {
+				case http.MethodGet:
+					handlers.GetArchitecture(w, r)
+				case http.MethodPut:
+					handlers.UpdateArchitecture(w, r)
+				default:
+					http.NotFound(w, r)
+				}
 			case "context":
 				// /api/projects/{id}/context
 				switch r.Method {
