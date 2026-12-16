@@ -175,3 +175,14 @@ gofmt -w .
 ## Лицензия
 
 MIT License
+## MCP server
+
+`cmd/easytracker-mcp` is a stdio [MCP](https://modelcontextprotocol.io) server (stdlib only) that talks to a running EasyTracker over REST.
+Tools: `list_projects`, `get_project`, `get_entries`, `add_entry`, `update_project`, `create_project`, `search`.
+
+```bash
+go build -o easytracker-mcp ./cmd/easytracker-mcp
+claude mcp add easytracker -e EASYTRACKER_URL=http://localhost:8080 -- $PWD/easytracker-mcp
+```
+
+Env: `EASYTRACKER_URL` (default `http://localhost:8080`), `EASYTRACKER_TOKEN` (Bearer) or `EASYTRACKER_USER`/`EASYTRACKER_PASSWORD` (Basic).

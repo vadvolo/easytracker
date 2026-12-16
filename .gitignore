@@ -54,3 +54,6 @@ tmp/
 # Local secrets
 .claude-token
 .claude/settings.local.json
+
+# MCP binary
+/easytracker-mcp
