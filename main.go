@@ -176,6 +176,22 @@ func main() {
 		}
 	})
 
+	// Google Calendar integration (Task -> event). Guarded by auth middleware.
+	mux.HandleFunc("/api/calendar/status", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			authHandler.CalendarStatus(w, r)
+		} else {
+			http.NotFound(w, r)
+		}
+	})
+	mux.HandleFunc("/api/calendar/event", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			authHandler.CreateCalendarEvent(w, r)
+		} else {
+			http.NotFound(w, r)
+		}
+	})
+
 	// Watch endpoint for local mode
 	if cfg.IsLocal {
 		mux.HandleFunc("/api/watch", func(w http.ResponseWriter, r *http.Request) {

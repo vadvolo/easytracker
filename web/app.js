@@ -188,6 +188,11 @@ class EasyTracker {
             this.loadTasksView();
         });
         this.groupByStatus.addEventListener('change', () => this.loadTasksView());
+        // Calendar scheduler: open the inline form when a task's 📅 is clicked
+        this.tasksContent.addEventListener('click', (e) => {
+            const btn = e.target.closest('.task-cal-btn');
+            if (btn) this.openScheduler(btn);
+        });
         this.dateFilter.addEventListener('keydown', (e) => {
             if (e.key === 'Enter') {
                 this.loadTasksView();
@@ -859,6 +864,9 @@ class EasyTracker {
     }
 
     renderTasksView(data) {
+        // Reset the per-render task registry used by the calendar scheduler.
+        this._scheduleTasks = [];
+
         if (data.total === 0) {
             this.tasksContent.innerHTML = '<div class="no-tasks">No tasks found</div>';
             return;
@@ -902,13 +910,15 @@ class EasyTracker {
         const statusIcon = this.getStatusIcon(task.status);
         const metaTags = this.renderTaskMeta(task);
         const note = task.note ? `<div class="task-note">${this.escapeHtml(task.note)}</div>` : '';
-        
+        const idx = this._scheduleTasks.push(task) - 1;
+
         return `
             <div class="task-item">
                 <div class="task-item-header">
                     <div class="task-status-icon ${task.status}">${statusIcon}</div>
                     <div class="task-text">${this.inlineMarkdown(task.text)}</div>
                     ${task.date ? `<div class="task-date">${task.date}</div>` : ''}
+                    <button class="task-cal-btn" data-task-idx="${idx}" title="Schedule in Google Calendar">📅</button>
                 </div>
                 ${metaTags ? `<div class="task-meta">${metaTags}</div>` : ''}
                 ${note}
@@ -924,6 +934,83 @@ class EasyTracker {
                 return '⏸';
             default:
                 return '';
+        }
+    }
+
+    openScheduler(btn) {
+        const taskItem = btn.closest('.task-item');
+        if (!taskItem) return;
+
+        // Toggle: if this task already has an open scheduler, close it.
+        const existing = taskItem.querySelector('.task-scheduler');
+        if (existing) { existing.remove(); return; }
+        // Only one scheduler open at a time.
+        document.querySelectorAll('.task-scheduler').forEach(el => el.remove());
+
+        const task = this._scheduleTasks[parseInt(btn.dataset.taskIdx, 10)];
+        if (!task) return;
+
+        const now = new Date();
+        const pad = n => String(n).padStart(2, '0');
+        const dateVal = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+        const timeVal = `${pad((now.getHours() + 1) % 24)}:00`;
+
+        const panel = document.createElement('div');
+        panel.className = 'task-scheduler';
+        panel.innerHTML = `
+            <input type="date" class="sched-date" value="${dateVal}">
+            <input type="time" class="sched-time" value="${timeVal}">
+            <input type="number" class="sched-dur" value="60" min="5" step="5" title="Duration (minutes)">
+            <span class="sched-dur-label">мин</span>
+            <button class="btn btn-sm btn-primary sched-add">В календарь</button>
+            <button class="btn btn-sm btn-secondary sched-cancel">Отмена</button>
+            <span class="sched-status"></span>
+        `;
+        taskItem.appendChild(panel);
+
+        panel.querySelector('.sched-cancel').addEventListener('click', () => panel.remove());
+        panel.querySelector('.sched-add').addEventListener('click', () => this.submitSchedule(panel, task));
+    }
+
+    async submitSchedule(panel, task) {
+        const date = panel.querySelector('.sched-date').value;
+        const time = panel.querySelector('.sched-time').value;
+        const dur = parseInt(panel.querySelector('.sched-dur').value, 10) || 60;
+        const statusEl = panel.querySelector('.sched-status');
+        if (!date || !time) { statusEl.textContent = 'Укажите дату и время'; return; }
+
+        // Build an RFC3339 start with the local timezone offset.
+        const local = new Date(`${date}T${time}:00`);
+        const offMin = -local.getTimezoneOffset();
+        const sign = offMin >= 0 ? '+' : '-';
+        const p2 = n => String(Math.abs(n)).padStart(2, '0');
+        const start = `${date}T${time}:00${sign}${p2(Math.floor(Math.abs(offMin) / 60))}:${p2(Math.abs(offMin) % 60)}`;
+
+        statusEl.textContent = '…';
+        try {
+            const resp = await fetch('/api/calendar/event', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    summary: task.text,
+                    description: task.note || '',
+                    start: start,
+                    duration_min: dur
+                })
+            });
+            const data = await resp.json().catch(() => ({}));
+            if (resp.status === 201) {
+                const link = data.html_link
+                    ? `<a href="${data.html_link}" target="_blank" rel="noopener">открыть</a>`
+                    : 'готово';
+                panel.innerHTML = `<span class="sched-ok">✓ Добавлено в календарь — ${link}</span>`;
+            } else if (resp.status === 403) {
+                statusEl.innerHTML = 'Нет доступа к календарю — <a href="/api/auth/google/login">войти заново</a>';
+            } else {
+                statusEl.textContent = data.error ? `Ошибка: ${data.error}` : 'Не удалось создать событие';
+            }
+        } catch (error) {
+            statusEl.textContent = 'Сетевая ошибка';
         }
     }
 

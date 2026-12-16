@@ -51,7 +51,7 @@ func (m *Manager) GetGoogleAuthURL(state string) string {
 	params.Set("client_id", m.googleConfig.ClientID)
 	params.Set("redirect_uri", m.googleConfig.RedirectURL)
 	params.Set("response_type", "code")
-	params.Set("scope", "openid email profile")
+	params.Set("scope", "openid email profile https://www.googleapis.com/auth/calendar.events")
 	params.Set("state", state)
 	params.Set("access_type", "offline")
 	params.Set("prompt", "consent")
@@ -153,6 +153,11 @@ func (m *Manager) AuthenticateGoogleUser(code string) (*User, *Token, error) {
 	if err != nil {
 		return nil, nil, err
 	}
+
+	// Retain the Google access token for this session for Google API calls
+	// (e.g. Calendar). Access tokens are short-lived (~1h); we store the expiry.
+	expiry := time.Now().Add(time.Duration(tokenResp.ExpiresIn) * time.Second)
+	m.SetGoogleToken(token.Value, tokenResp.AccessToken, expiry)
 
 	return user, token, nil
 }

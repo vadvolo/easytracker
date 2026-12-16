@@ -42,6 +42,10 @@ type Token struct {
 	Value     string    `json:"value"`
 	UserID    string    `json:"user_id"`
 	ExpiresAt time.Time `json:"expires_at"`
+	// GoogleToken is the Google OAuth access token tied to this session, used
+	// for Google API calls (e.g. Calendar). Empty if not a Google login.
+	GoogleToken  string    `json:"-"`
+	GoogleExpiry time.Time `json:"-"`
 }
 
 type Manager struct {
@@ -179,6 +183,31 @@ func (m *Manager) GenerateToken(userID string) (*Token, error) {
 	m.tokenMu.Unlock()
 
 	return token, nil
+}
+
+// SetGoogleToken stores the Google access token for a session token so later
+// Google API calls (e.g. Calendar) can be made on the user's behalf.
+func (m *Manager) SetGoogleToken(sessionToken, googleAccessToken string, expiry time.Time) {
+	m.tokenMu.Lock()
+	defer m.tokenMu.Unlock()
+	if t, ok := m.tokens[sessionToken]; ok {
+		t.GoogleToken = googleAccessToken
+		t.GoogleExpiry = expiry
+	}
+}
+
+// GoogleTokenFor returns a still-valid Google access token for the session, if any.
+func (m *Manager) GoogleTokenFor(sessionToken string) (string, bool) {
+	m.tokenMu.RLock()
+	defer m.tokenMu.RUnlock()
+	t, ok := m.tokens[sessionToken]
+	if !ok || t.GoogleToken == "" {
+		return "", false
+	}
+	if !t.GoogleExpiry.IsZero() && time.Now().After(t.GoogleExpiry) {
+		return "", false
+	}
+	return t.GoogleToken, true
 }
 
 // RevokeToken removes a token from the system

@@ -375,7 +375,7 @@ body {
   display: block;
 }
 
-#editor, #requirementsEditor {
+#editor, #requirementsEditor, #architectureEditor {
   width: 100%;
   height: 100%;
   background: var(--bg-elevated);
@@ -1069,7 +1069,7 @@ body {
   .welcome-content h2 { font-size: 22px; }
   .welcome-content p { font-size: 14px; }
   .modal-header h3 { font-size: 15px; }
-  #editor, #requirementsEditor { font-size: 13px; }
+  #editor, #requirementsEditor, #architectureEditor { font-size: 13px; }
   .preview-content { font-size: 15px; }
   .preview-content h1 { font-size: 22px; }
   .preview-content h2 { font-size: 19px; }
@@ -1090,7 +1090,7 @@ body {
   .welcome-content p { font-size: 13px; }
   .example pre { font-size: 12px; }
 
-  #editor, #requirementsEditor { font-size: 12.5px; }
+  #editor, #requirementsEditor, #architectureEditor { font-size: 12.5px; }
   .preview-content { font-size: 14px; }
   .preview-content h1 { font-size: 20px; }
   .preview-content h2 { font-size: 17px; }
@@ -1264,3 +1264,44 @@ body {
     opacity: 1;
   }
 }
+/* Calendar scheduler (Task -> Google Calendar event) */
+.task-cal-btn {
+  background: none;
+  border: none;
+  cursor: pointer;
+  font-size: 14px;
+  opacity: 0.5;
+  padding: 2px 4px;
+  border-radius: 4px;
+  transition: opacity 0.15s ease, background-color 0.15s ease;
+  flex-shrink: 0;
+}
+.task-item:hover .task-cal-btn { opacity: 1; }
+.task-cal-btn:hover { background: var(--bg-elevated); }
+
+.task-scheduler {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 10px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.task-scheduler input {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 6px 8px;
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 13px;
+}
+.task-scheduler .sched-dur { width: 64px; }
+.task-scheduler .sched-dur-label { color: var(--text-muted); font-size: 13px; }
+.task-scheduler .sched-status { color: var(--text-muted); font-size: 13px; }
+.task-scheduler .sched-status a,
+.task-scheduler .sched-ok a { color: var(--accent); }
+.task-scheduler .sched-ok { color: var(--done); font-size: 13px; }
