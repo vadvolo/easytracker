@@ -5,13 +5,54 @@ class EasyTracker {
         this.hasUnsavedChanges = false;
         this.autosaveTimer = null;
         this.requirementsTimer = null;
+        this.architectureTimer = null;
         this.eventSource = null;
         
         this.initializeElements();
         this.initializeEventListeners();
+        this.init();
+    }
+
+    async init() {
+        // Auth gate: if auth is enabled and we are not authenticated,
+        // show the login screen and do not initialize the app.
+        try {
+            const authInfo = await fetch('/api/auth/info').then(r => r.ok ? r.json() : null);
+            if (authInfo && authInfo.enabled) {
+                const probe = await fetch('/api/info');
+                if (probe.status === 401) {
+                    this.showLoginScreen(authInfo);
+                    return;
+                }
+            }
+        } catch (error) {
+            console.error('Auth check failed:', error);
+        }
+
         this.loadAppInfo();
         this.loadProjects();
         this.checkClaudeStatus();
+    }
+
+    showLoginScreen(authInfo) {
+        const loginUrl = (authInfo && authInfo.google_login_url) || '/api/auth/google/login';
+        const overlay = document.createElement('div');
+        overlay.id = 'loginOverlay';
+        overlay.style.cssText = 'position:fixed;inset:0;z-index:9999;display:flex;align-items:center;' +
+            'justify-content:center;background:var(--bg-base,#0f1117);';
+        overlay.innerHTML =
+            '<div style="text-align:center;max-width:360px;padding:40px;">' +
+            '<h1 style="color:var(--text-primary,#e8eaf0);font-size:28px;margin:0 0 8px;">EasyTracker</h1>' +
+            '<p style="color:var(--text-muted,#6b7280);margin:0 0 28px;">Войдите, чтобы продолжить</p>' +
+            '<button id="googleLoginBtn" style="cursor:pointer;width:100%;padding:12px 20px;font-size:15px;' +
+            'border:1px solid var(--border,#2e3248);border-radius:8px;background:var(--bg-elevated,#252836);' +
+            'color:var(--text-primary,#e8eaf0);display:flex;align-items:center;justify-content:center;gap:10px;">' +
+            '<svg width="18" height="18" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>' +
+            'Войти через Google</button></div>';
+        document.body.appendChild(overlay);
+        document.getElementById('googleLoginBtn').addEventListener('click', () => {
+            window.location.href = loginUrl;
+        });
     }
 
     initializeElements() {
@@ -50,6 +91,9 @@ class EasyTracker {
         // Requirements elements
         this.requirementsEditor = document.getElementById('requirementsEditor');
         this.requirementsPreview = document.getElementById('requirementsPreview');
+        this.architectureEditor = document.getElementById('architectureEditor');
+        this.architecturePreview = document.getElementById('architecturePreview');
+        this.saveArchitectureBtn = document.getElementById('saveArchitectureBtn');
         this.saveRequirementsBtn = document.getElementById('saveRequirementsBtn');
         
         // AI elements
@@ -97,7 +141,9 @@ class EasyTracker {
         // Requirements events
         this.requirementsEditor.addEventListener('input', () => this.handleRequirementsChange());
         this.saveRequirementsBtn.addEventListener('click', () => this.saveRequirements());
-        
+        this.architectureEditor.addEventListener('input', () => this.handleArchitectureChange());
+        this.saveArchitectureBtn.addEventListener('click', () => this.saveArchitecture());
+
         // AI events
         this.aiRequirementsBtn.addEventListener('click', () => this.switchTab('requirements-ai'));
         this.aiTasksBtn.addEventListener('click', () => this.switchTab('tasks-ai'));
@@ -315,6 +361,15 @@ class EasyTracker {
         return div.innerHTML;
     }
 
+    // Render a small subset of inline Markdown (bold, inline code) safely:
+    // escape first, then apply formatting so raw ** and ` are not shown literally.
+    inlineMarkdown(text) {
+        let html = this.escapeHtml(text);
+        html = html.replace(/`([^`]+)`/g, '<code>$1</code>');
+        html = html.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+        return html;
+    }
+
     async loadProject(project) {
         if (this.hasUnsavedChanges) {
             if (!confirm('You have unsaved changes. Load another project?')) {
@@ -337,7 +392,7 @@ class EasyTracker {
             
             this.showEditor();
             this.updatePreview();
-            this.loadRequirements();
+            this.switchSection('tasks');
             this.renderProjectsList(await this.fetchProjects());
             
         } catch (error) {
@@ -511,6 +566,8 @@ class EasyTracker {
             this.loadTasksView();
         } else if (tab === 'requirements-preview') {
             this.updateRequirementsPreview();
+        } else if (tab === 'architecture-preview') {
+            this.updateArchitecturePreview();
         }
     }
 
@@ -850,7 +907,7 @@ class EasyTracker {
             <div class="task-item">
                 <div class="task-item-header">
                     <div class="task-status-icon ${task.status}">${statusIcon}</div>
-                    <div class="task-text">${this.escapeHtml(task.text)}</div>
+                    <div class="task-text">${this.inlineMarkdown(task.text)}</div>
                     ${task.date ? `<div class="task-date">${task.date}</div>` : ''}
                 </div>
                 ${metaTags ? `<div class="task-meta">${metaTags}</div>` : ''}
@@ -965,6 +1022,77 @@ class EasyTracker {
         }
     }
 
+    handleArchitectureChange() {
+        this.hasUnsavedChanges = true;
+        this.debouncedSaveArchitecture();
+    }
+
+    debouncedSaveArchitecture() {
+        clearTimeout(this.architectureTimer);
+        this.architectureTimer = setTimeout(() => {
+            this.saveArchitecture();
+        }, 1500);
+    }
+
+    async saveArchitecture() {
+        if (!this.currentProject) return;
+
+        try {
+            const content = this.architectureEditor.value;
+            const response = await fetch(`/api/projects/${this.currentProject.id}/architecture`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'text/plain' },
+                body: content
+            });
+
+            if (response.ok) {
+                this.hasUnsavedChanges = false;
+                this.hideConflictBanner();
+                this.updateArchitecturePreview();
+            } else {
+                console.error('Failed to save architecture');
+            }
+        } catch (error) {
+            console.error('Failed to save architecture:', error);
+        }
+    }
+
+    async loadArchitecture() {
+        if (!this.currentProject) return;
+
+        try {
+            const response = await fetch(`/api/projects/${this.currentProject.id}/architecture`);
+            if (response.ok) {
+                const content = await response.text();
+                this.architectureEditor.value = content;
+                this.updateArchitecturePreview();
+                this.hasUnsavedChanges = false;
+            }
+        } catch (error) {
+            console.error('Failed to load architecture:', error);
+        }
+    }
+
+    async updateArchitecturePreview() {
+        if (!this.currentProject) return;
+
+        try {
+            const content = this.architectureEditor.value;
+            const response = await fetch(`/api/projects/${this.currentProject.id}/render`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'text/plain' },
+                body: content
+            });
+
+            if (response.ok) {
+                const html = await response.text();
+                this.architecturePreview.innerHTML = html;
+            }
+        } catch (error) {
+            console.error('Failed to update architecture preview:', error);
+        }
+    }
+
     // Section switching functionality
     switchSection(sectionName) {
         // Update section buttons
@@ -986,6 +1114,8 @@ class EasyTracker {
         // Load appropriate content
         if (sectionName === 'requirements') {
             this.loadRequirements();
+        } else if (sectionName === 'architecture') {
+            this.loadArchitecture();
         } else if (sectionName === 'tasks') {
             // Tasks content is loaded when project is opened
             // Check if we need to update the tasks view

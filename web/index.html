@@ -37,13 +37,14 @@
                 <div class="editor-section" id="editorSection" style="display: none;">
                     <div class="project-nav">
                         <div class="project-sections">
-                            <button class="section-btn active" data-section="requirements">Requirements</button>
-                            <button class="section-btn" data-section="tasks">Tasks</button>
+                            <button class="section-btn" data-section="requirements">Requirements</button>
+                            <button class="section-btn active" data-section="tasks">Tasks</button>
+                            <button class="section-btn" data-section="architecture">Architecture</button>
                         </div>
                     </div>
 
                     <!-- Requirements Section -->
-                    <div class="project-section active" data-section-content="requirements">
+                    <div class="project-section" data-section-content="requirements">
                         <div class="section-toolbar">
                             <div class="toolbar-left">
                                 <button class="btn btn-secondary" id="saveRequirementsBtn">Save Requirements</button>
@@ -101,8 +102,30 @@
                         </div>
                     </div>
 
+                    <!-- Architecture Section -->
+                    <div class="project-section" data-section-content="architecture">
+                        <div class="section-toolbar">
+                            <div class="toolbar-left">
+                                <button class="btn btn-secondary" id="saveArchitectureBtn">Save Architecture</button>
+                            </div>
+                            <div class="section-tabs">
+                                <button class="tab-btn active" data-tab="architecture-editor">Editor</button>
+                                <button class="tab-btn" data-tab="architecture-preview">Preview</button>
+                            </div>
+                        </div>
+
+                        <div class="section-content">
+                            <div class="editor-pane active" data-pane="architecture-editor">
+                                <textarea id="architectureEditor" placeholder="Describe the system architecture here..."></textarea>
+                            </div>
+                            <div class="editor-pane" data-pane="architecture-preview">
+                                <div id="architecturePreview" class="preview-content"></div>
+                            </div>
+                        </div>
+                    </div>
+
                     <!-- Tasks Section -->
-                    <div class="project-section" data-section-content="tasks">
+                    <div class="project-section active" data-section-content="tasks">
                         <div class="section-toolbar">
                             <div class="toolbar-left">
                                 <button class="btn btn-secondary" id="saveBtn">Save</button>

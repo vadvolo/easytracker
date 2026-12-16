@@ -1062,6 +1062,45 @@ body {
     width: 95%;
     margin: 20px;
   }
+
+  /* Typography: scale down oversized text on tablets / narrow screens */
+  .header-title { font-size: 16px; }
+  .search-header h2 { font-size: 16px; }
+  .welcome-content h2 { font-size: 22px; }
+  .welcome-content p { font-size: 14px; }
+  .modal-header h3 { font-size: 15px; }
+  #editor, #requirementsEditor { font-size: 13px; }
+  .preview-content { font-size: 15px; }
+  .preview-content h1 { font-size: 22px; }
+  .preview-content h2 { font-size: 19px; }
+  .preview-content h3 { font-size: 17px; }
+}
+
+/* Phones */
+@media (max-width: 480px) {
+  .header { padding: 10px 12px; }
+  .header-left { gap: 10px; }
+  .header-title { font-size: 15px; }
+  .mode-indicator { font-size: 12px; }
+  .search-box input { width: 100%; font-size: 13px; }
+  .projects-header h2 { font-size: 15px; }
+  .project-name { font-size: 13px; }
+
+  .welcome-content h2 { font-size: 20px; }
+  .welcome-content p { font-size: 13px; }
+  .example pre { font-size: 12px; }
+
+  #editor, #requirementsEditor { font-size: 12.5px; }
+  .preview-content { font-size: 14px; }
+  .preview-content h1 { font-size: 20px; }
+  .preview-content h2 { font-size: 17px; }
+  .preview-content h3 { font-size: 15px; }
+  .preview-content pre,
+  .preview-content code { font-size: 12px; }
+
+  .btn { font-size: 13px; }
+  .task-text { font-size: 13px; }
+  .task-group-title { font-size: 14px; }
 }
 
 /* AI Chat Panel Styles */
