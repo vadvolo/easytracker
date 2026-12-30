@@ -27,6 +27,7 @@ func ParseLog(content string) ([]model.Entry, error) {
 	var entries []model.Entry
 	var currentDate string
 	var lastEntry *model.Entry
+	ticketKey := TicketKey(content)
 
 	for lineNum, line := range lines {
 		line = strings.TrimSpace(line)
@@ -42,7 +43,9 @@ func ParseLog(content string) ([]model.Entry, error) {
 			status := match[1]
 			text := match[2]
 
+			ticket, text := SplitTicket(text, ticketKey)
 			entry := parseEntry(lineNum+1, currentDate, status, text, line)
+			entry.Ticket = ticket
 			entries = append(entries, entry)
 			lastEntry = &entries[len(entries)-1]
 			continue

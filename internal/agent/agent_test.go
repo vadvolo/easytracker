@@ -131,10 +131,10 @@ func TestForwardedMessageBecomesTask(t *testing.T) {
 	f.deliver(t)
 
 	got, _ := f.st.Read("site")
-	if !strings.Contains(got, "## 2025-06-12\n\n- [ ] Сделать страницу оплаты #pay\n  > просит Иван") {
+	if !strings.Contains(got, "## 2025-06-12\n\n- [ ] SITE-1 Сделать страницу оплаты #pay\n  > просит Иван") {
 		t.Errorf("file:\n%s", got)
 	}
-	if len(f.sent) != 1 || f.sent[0] != "➕ site: Сделать страницу оплаты #pay" {
+	if len(f.sent) != 1 || f.sent[0] != "➕ site: SITE-1 Сделать страницу оплаты #pay" {
 		t.Errorf("sent = %q", f.sent)
 	}
 	// Комментарий и пересланное ушли одним запросом, блоки ответа вернулись как есть.
@@ -400,5 +400,20 @@ func TestHostChecks(t *testing.T) {
 	res := f.hostReport(ctx)
 	if len(res) != 3 || res[1].Exit != 3 || res[1].Output != "oops" || len(res[2].Output) > maxCheckOutput+100 || !strings.HasSuffix(res[2].Output, "END") {
 		t.Errorf("report = %+v", res)
+	}
+}
+
+// Нумерация старых задач не должна выглядеть в дайджесте как новые задачи.
+func TestDigestIgnoresNumbering(t *testing.T) {
+	f := newFixture(t)
+	_, before, err := collect(f.st, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	content, _ := f.st.Read("site")
+	f.st.Write("site", storage.AssignTickets(content, "SITE"))
+	facts, after, err := collect(f.st, before)
+	if err != nil || facts.changed() || after["site"]["SITE-1 Починить форму !high"] != "open" {
+		t.Errorf("facts = %+v, snapshot = %v, err = %v", facts, after, err)
 	}
 }

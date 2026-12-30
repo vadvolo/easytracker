@@ -18,6 +18,7 @@ var projectIDRegex = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 
 type projectInfo struct {
 	ID    string `json:"id"`
+	Key   string `json:"ticket_key,omitempty"`
 	Title string `json:"title"`
 	Open  int    `json:"open_tasks"`
 }
@@ -77,7 +78,7 @@ func (b *toolbox) tools(canAdd bool) []tool {
 			Description: "Add an open task to a project under today's date. The project must exist, except \"inbox\", which is created when needed.",
 			InputSchema: object(map[string]any{
 				"project_id": str("Project id"),
-				"text":       str("One line without the checkbox: what to do, then optional #tag @person !high|!med|!low. Tags and names must be latin letters, digits or underscore."),
+				"text":       str("One line without the checkbox and ticket number, which is assigned automatically: what to do, then optional #tag @person !high|!med|!low. Tags and names must be latin letters, digits or underscore."),
 				"note":       str("Optional one-line note: details, links, who asked and until when"),
 			}, "project_id", "text"),
 			run: b.addTask,
@@ -140,14 +141,20 @@ func (b *toolbox) addTask(input json.RawMessage) (string, error) {
 	if note := oneLine(in.Note); note != "" {
 		entry += "\n  > " + note
 	}
-	err := b.storage.Update(in.ProjectID, func(content string) (string, error) {
-		return storage.AppendEntry(content, b.now.Format("2006-01-02"), entry), nil
+	key, err := storage.SuggestTicketKey(b.storage, in.ProjectID)
+	if err != nil {
+		return "", err
+	}
+	var ticket string
+	err = b.storage.Update(in.ProjectID, func(content string) (updated string, _ error) {
+		updated, ticket = storage.AddTask(content, b.now.Format("2006-01-02"), entry, key)
+		return updated, nil
 	})
 	if err != nil {
 		return "", err
 	}
-	b.actions = append(b.actions, fmt.Sprintf("➕ %s: %s", in.ProjectID, text))
-	return "added", nil
+	b.actions = append(b.actions, fmt.Sprintf("➕ %s: %s %s", in.ProjectID, ticket, text))
+	return "added as " + ticket, nil
 }
 
 func (b *toolbox) setStatus(input json.RawMessage) (string, error) {
