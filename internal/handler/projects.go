@@ -20,7 +20,8 @@ func revision(content string) string {
 
 func (h *Handler) GetInfo(w http.ResponseWriter, r *http.Request) {
 	info := map[string]interface{}{
-		"mode": h.config.Mode(),
+		"mode":    h.config.Mode(),
+		"version": h.config.Version,
 	}
 
 	if h.config.IsLocal {

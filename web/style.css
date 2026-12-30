@@ -78,6 +78,12 @@ body {
   color: var(--text-primary);
 }
 
+.app-version {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
 .mode-indicator {
   font-size: 14px;
   color: var(--text-muted);

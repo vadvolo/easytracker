@@ -175,6 +175,10 @@ class EasyTracker {
             const response = await fetch('/api/info');
             const info = await response.json();
             
+            if (info.version) {
+                document.getElementById('appVersion').textContent = `v${info.version}`;
+            }
+            
             this.isLocalMode = info.mode === 'local';
             
             if (this.isLocalMode) {

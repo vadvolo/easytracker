@@ -6,6 +6,7 @@ import (
 )
 
 type Config struct {
+	Version    string // из файла VERSION
 	Host       string // адрес, на котором слушать; пусто = все интерфейсы
 	Port       string
 	DataDir    string

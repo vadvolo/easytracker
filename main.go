@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	_ "embed"
 	"flag"
 	"log"
 	"net"
@@ -16,17 +17,21 @@ import (
 	"easytracker/internal/storage"
 )
 
+//go:embed VERSION
+var version string
+
 func main() {
 	localDir := flag.String("local", "", "local directory path (enables local mode)")
 	flag.Parse()
 
 	cfg := config.New(*localDir)
+	cfg.Version = strings.TrimSpace(version)
 
 	// Initialize auth manager
 	authConfig := auth.LoadConfigFromEnv()
 	authManager := auth.NewManager(authConfig)
 
-	log.Printf("Starting EasyTracker server...")
+	log.Printf("Starting EasyTracker %s...", cfg.Version)
 	log.Printf("Mode: %s", cfg.Mode())
 	if cfg.IsLocal {
 		log.Printf("Local directory: %s", cfg.LocalDir)
