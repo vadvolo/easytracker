@@ -178,7 +178,7 @@ GOOGLE_CLIENT_SECRET=your-secret \
 
 Workflow `.github/workflows/deploy.yml` после каждого мержа в `main` (или по кнопке Run workflow) прогоняет тесты и ставит EasyTracker на Linux-сервер с systemd.
 
-Секреты репозитория (Settings → Secrets and variables → Actions → Secrets):
+Секреты окружения `production` (Settings → Environments → production). `DEPLOY_HOST_IP`, `DEPLOY_USER` и `TELEGRAM_ALLOWED_USERS` можно задать и в Variables, остальное — только в Secrets:
 
 | Секрет | Что это |
 |---|---|
@@ -190,7 +190,7 @@ Workflow `.github/workflows/deploy.yml` после каждого мержа в 
 | `DEPLOY_HOST_KEY` | рекомендуется: вывод `ssh-keyscan <адрес>`, сверенный с сервером |
 | `AGENT_GITHUB_TOKEN` | необязательно: для приватных репозиториев |
 
-Необязательные настройки (вкладка Variables): `AGENT_REPOS`, `AGENT_TZ`, `DIGEST_TIME`, `REVIEW_INTERVAL`, `AGENT_MODEL`, `PORT`.
+Необязательные настройки (Variables того же окружения): `AGENT_REPOS`, `AGENT_TZ`, `DIGEST_TIME`, `REVIEW_INTERVAL`, `AGENT_MODEL`, `PORT`.
 
 Проекты лежат в `/var/lib/easytracker`, деплой их не трогает. Веб-интерфейс слушает только `127.0.0.1`; открыть его у себя можно через туннель: `ssh -L 8080:127.0.0.1:8080 root@<адрес>`, затем http://localhost:8080. Логи: `journalctl -u easytracker`.
 
