@@ -1,11 +1,14 @@
 package main
 
 import (
+	"context"
 	"flag"
 	"log"
 	"net/http"
+	"path/filepath"
 	"strings"
 
+	"easytracker/internal/agent"
 	"easytracker/internal/auth"
 	"easytracker/internal/config"
 	"easytracker/internal/handler"
@@ -35,6 +38,23 @@ func main() {
 	storage, err := storage.NewFileStorage(cfg)
 	if err != nil {
 		log.Fatal("Failed to initialize storage:", err)
+	}
+
+	if agent.Enabled() {
+		dir := cfg.DataDir
+		if cfg.IsLocal {
+			dir = cfg.LocalDir
+		}
+		agentConfig, err := agent.LoadConfigFromEnv(filepath.Join(dir, ".easytracker", "agent.json"))
+		if err != nil {
+			log.Fatal("Telegram bot: ", err)
+		}
+		bot, err := agent.New(agentConfig, storage)
+		if err != nil {
+			log.Fatal("Telegram bot: ", err)
+		}
+		go bot.Run(context.Background())
+		log.Printf("Telegram bot: enabled")
 	}
 
 	handlers := handler.New(storage, cfg)

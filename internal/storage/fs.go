@@ -133,6 +133,26 @@ func (fs *FileStorage) Write(id, content string) error {
 	return os.WriteFile(filePath, []byte(content), 0644)
 }
 
+func (fs *FileStorage) Update(id string, fn func(content string) (string, error)) error {
+	fs.mutex.Lock()
+	defer fs.mutex.Unlock()
+
+	filePath := fs.idToPath(id)
+	content, err := os.ReadFile(filePath)
+	if os.IsNotExist(err) {
+		return fmt.Errorf("project not found: %s", id)
+	}
+	if err != nil {
+		return err
+	}
+
+	updated, err := fn(string(content))
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(filePath, []byte(updated), 0644)
+}
+
 func (fs *FileStorage) Delete(id string) error {
 	fs.mutex.Lock()
 	defer fs.mutex.Unlock()

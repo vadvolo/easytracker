@@ -92,7 +92,8 @@ class EasyTracker {
         this.saveBtn.addEventListener('click', () => this.saveCurrentProject());
         this.todayBtn.addEventListener('click', () => this.insertTodayHeader());
         this.reloadBtn.addEventListener('click', () => this.reloadCurrentProject());
-        this.saveMyChangesBtn.addEventListener('click', () => this.saveCurrentProject());
+        this.saveMyChangesBtn.addEventListener('click', () => this.saveCurrentProject(true));
+        window.addEventListener('focus', () => this.syncFromServer());
         
         // Requirements events
         this.requirementsEditor.addEventListener('input', () => this.handleRequirementsChange());
@@ -332,6 +333,7 @@ class EasyTracker {
             
             this.currentProject = project;
             this.editor.value = content;
+            this.setBase(content, response);
             this.hasUnsavedChanges = false;
             this.hideConflictBanner();
             
@@ -384,24 +386,62 @@ class EasyTracker {
         }, 1500);
     }
 
-    async saveCurrentProject() {
-        if (!this.currentProject) return;
+    // Remember which version of the file the editor content is based on
+    setBase(content, response) {
+        this.baseContent = content;
+        this.baseRevision = response.headers.get('X-Revision') || '';
+    }
+
+    // Pick up changes made outside this tab (e.g. by the Telegram bot)
+    async syncFromServer() {
+        const project = this.currentProject;
+        const untouched = () => this.currentProject === project && this.editor.value === this.baseContent;
+        if (!project || !untouched()) return;
         
         try {
-            const response = await fetch(`/api/projects/${this.currentProject.id}`, {
+            const response = await fetch(`/api/projects/${project.id}`);
+            if (!response.ok) return;
+            const content = await response.text();
+            if (!untouched() || content === this.baseContent) return;
+            
+            this.editor.value = content;
+            this.setBase(content, response);
+            this.updatePreview();
+            
+        } catch (error) {
+            console.error('Failed to sync project:', error);
+        }
+    }
+
+    // force = true overwrites the file even if it was changed externally
+    async saveCurrentProject(force = false) {
+        if (!this.currentProject) return;
+        const project = this.currentProject;
+        const content = this.editor.value;
+        
+        try {
+            const response = await fetch(`/api/projects/${project.id}`, {
                 method: 'PUT',
                 headers: {
                     'Content-Type': 'application/json',
                 },
                 body: JSON.stringify({
-                    content: this.editor.value
+                    content,
+                    revision: force ? '' : this.baseRevision
                 })
             });
+            if (this.currentProject !== project) return;
+            
+            if (response.status === 409) {
+                this.showConflictBanner();
+                return;
+            }
             
             if (!response.ok) {
                 throw new Error('Failed to save project');
             }
             
+            this.setBase(content, response);
             this.hasUnsavedChanges = false;
             this.hideConflictBanner();
             this.updatePreview();
@@ -423,6 +463,7 @@ class EasyTracker {
             
             const content = await response.text();
             this.editor.value = content;
+            this.setBase(content, response);
             this.hasUnsavedChanges = false;
             this.hideConflictBanner();
             this.updatePreview();
@@ -918,6 +959,7 @@ class EasyTracker {
                 this.hasUnsavedChanges = false;
                 this.hideConflictBanner();
                 console.log('Requirements saved');
+                await this.syncFromServer();
                 this.updateRequirementsPreview();
             } else {
                 console.error('Failed to save requirements');
