@@ -53,7 +53,7 @@ func (fs *FileStorage) List() ([]model.Project, error) {
 	fs.mutex.RLock()
 	defer fs.mutex.RUnlock()
 
-	var projects []model.Project
+	projects := []model.Project{} // не nil: в JSON нужен [], а не null
 
 	err := filepath.Walk(fs.dataDir, func(path string, info os.FileInfo, err error) error {
 		if err != nil {

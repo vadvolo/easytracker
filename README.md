@@ -192,7 +192,20 @@ Workflow `.github/workflows/deploy.yml` после каждого мержа в 
 
 Необязательные настройки (Variables того же окружения): `AGENT_REPOS`, `AGENT_TZ`, `DIGEST_TIME`, `REVIEW_INTERVAL`, `AGENT_MODEL`, `PORT`.
 
-Проекты лежат в `/var/lib/easytracker`, деплой их не трогает. Веб-интерфейс слушает только `127.0.0.1`; открыть его у себя можно через туннель: `ssh -L 8080:127.0.0.1:8080 root@<адрес>`, затем http://localhost:8080. Логи: `journalctl -u easytracker`.
+Настройки самого сервера лежат на нём в `/etc/easytracker/easytracker.env`, деплой их читает, но не меняет. Файл нужно создать до первого деплоя, без `AUTH_MODE` установка остановится:
+
+```
+AUTH_MODE=google
+GOOGLE_CLIENT_ID=...
+GOOGLE_CLIENT_SECRET=...
+GOOGLE_REDIRECT_URL=https://tracker.example.com/api/auth/google/callback
+GOOGLE_ALLOWED_EMAILS=you@example.com
+DATA_DIR=/opt/easytracker/data
+```
+
+Сервис работает от имени владельца `DATA_DIR`. Без `DATA_DIR` проекты лежат в `/var/lib/easytracker` у отдельного пользователя. Приложение слушает только `127.0.0.1`: наружу его выводит nginx или Caddy, либо подключайтесь через туннель `ssh -L 8080:127.0.0.1:8080 user@<адрес>`.
+
+Если новая версия не запустилась, деплой возвращает предыдущую (копия в `/opt/easytracker.previous`). Логи: `journalctl -u easytracker`.
 
 ## Local Mode
 
