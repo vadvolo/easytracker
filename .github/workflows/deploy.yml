@@ -16,6 +16,7 @@ jobs:
     runs-on: ubuntu-latest
     if: github.ref == 'refs/heads/main'
     timeout-minutes: 15
+    environment: production
     steps:
       - uses: actions/checkout@v4
 
@@ -27,16 +28,16 @@ jobs:
 
       - name: Check secrets
         env:
-          DEPLOY_HOST_IP: ${{ secrets.DEPLOY_HOST_IP }}
+          DEPLOY_HOST_IP: ${{ vars.DEPLOY_HOST_IP || secrets.DEPLOY_HOST_IP }}
           DEPLOY_SSH_RSA: ${{ secrets.DEPLOY_SSH_RSA }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_ALLOWED_USERS: ${{ secrets.TELEGRAM_ALLOWED_USERS }}
+          TELEGRAM_ALLOWED_USERS: ${{ vars.TELEGRAM_ALLOWED_USERS || secrets.TELEGRAM_ALLOWED_USERS }}
           CLAUDE_TOKEN: ${{ secrets.CLAUDE_TOKEN }}
         run: |
           ok=1
           for name in DEPLOY_HOST_IP DEPLOY_SSH_RSA TELEGRAM_BOT_TOKEN TELEGRAM_ALLOWED_USERS CLAUDE_TOKEN; do
             if [ -z "${!name}" ]; then
-              echo "::error::Secret $name is empty. Add it under Settings > Secrets and variables > Actions > Repository secrets."
+              echo "::error::$name is empty. Add it under Settings > Environments > production."
               ok=0
             fi
           done
@@ -48,8 +49,8 @@ jobs:
 
       - name: Set up SSH
         env:
-          HOST_IP: ${{ secrets.DEPLOY_HOST_IP }}
-          SSH_USER: ${{ secrets.DEPLOY_USER || 'root' }}
+          HOST_IP: ${{ vars.DEPLOY_HOST_IP || secrets.DEPLOY_HOST_IP }}
+          SSH_USER: ${{ vars.DEPLOY_USER || secrets.DEPLOY_USER || 'root' }}
           SSH_KEY: ${{ secrets.DEPLOY_SSH_RSA }}
           HOST_KEY: ${{ secrets.DEPLOY_HOST_KEY }}
         run: |
@@ -92,7 +93,7 @@ jobs:
       - name: Install
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_ALLOWED_USERS: ${{ secrets.TELEGRAM_ALLOWED_USERS }}
+          TELEGRAM_ALLOWED_USERS: ${{ vars.TELEGRAM_ALLOWED_USERS || secrets.TELEGRAM_ALLOWED_USERS }}
           CLAUDE_API_KEY: ${{ secrets.CLAUDE_TOKEN }}
           AGENT_GITHUB_TOKEN: ${{ secrets.AGENT_GITHUB_TOKEN }}
           AGENT_REPOS: ${{ vars.AGENT_REPOS }}
