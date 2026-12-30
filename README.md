@@ -170,9 +170,29 @@ GOOGLE_CLIENT_SECRET=your-secret \
 
 - Тексты сообщений и задач, а также описания коммитов отправляются в Claude API.
 - Бот отвечает только в личном чате и только пользователям из списка. Удалять задачи и файлы он не умеет.
-- Коммиты берутся из локальной копии репозитория; `git fetch` бот сам не делает.
+- `AGENT_REPOS` принимает путь к локальной копии (`git fetch` бот сам не делает) или `site=github:owner/repo` — тогда берётся основная ветка с GitHub. Для приватных репозиториев нужен `AGENT_GITHUB_TOKEN` с правом чтения Contents.
 - Служебное состояние и переписка за 48 часов лежат в `.easytracker/agent.json` рядом с проектами.
 - Одновременно с одним токеном может работать только один сервер.
+
+## Деплой на свой сервер
+
+Workflow `.github/workflows/deploy.yml` после каждого мержа в `main` (или по кнопке Run workflow) прогоняет тесты и ставит EasyTracker на Linux-сервер с systemd.
+
+Секреты репозитория (Settings → Secrets and variables → Actions → Secrets):
+
+| Секрет | Что это |
+|---|---|
+| `DEPLOY_HOST_IP` | адрес сервера |
+| `DEPLOY_SSH_RSA` | приватный SSH-ключ без пароля |
+| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_ALLOWED_USERS` | бот и id пользователей |
+| `CLAUDE_TOKEN` | API-ключ Claude (`sk-ant-api…`) |
+| `DEPLOY_USER` | необязательно: пользователь SSH, по умолчанию `root`; остальным нужен sudo без пароля |
+| `DEPLOY_HOST_KEY` | рекомендуется: вывод `ssh-keyscan <адрес>`, сверенный с сервером |
+| `AGENT_GITHUB_TOKEN` | необязательно: для приватных репозиториев |
+
+Необязательные настройки (вкладка Variables): `AGENT_REPOS`, `AGENT_TZ`, `DIGEST_TIME`, `REVIEW_INTERVAL`, `AGENT_MODEL`, `PORT`.
+
+Проекты лежат в `/var/lib/easytracker`, деплой их не трогает. Веб-интерфейс слушает только `127.0.0.1`; открыть его у себя можно через туннель: `ssh -L 8080:127.0.0.1:8080 root@<адрес>`, затем http://localhost:8080. Логи: `journalctl -u easytracker`.
 
 ## Local Mode
 

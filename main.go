@@ -4,6 +4,7 @@ import (
 	"context"
 	"flag"
 	"log"
+	"net"
 	"net/http"
 	"path/filepath"
 	"strings"
@@ -216,11 +217,11 @@ func main() {
 	finalHandler = handler.WithCORS(handler.WithLogging(finalHandler))
 
 	server := &http.Server{
-		Addr:    ":" + cfg.Port,
+		Addr:    net.JoinHostPort(cfg.Host, cfg.Port),
 		Handler: finalHandler,
 	}
 
-	log.Printf("Server listening on :%s", cfg.Port)
+	log.Printf("Server listening on %s", server.Addr)
 	if err := server.ListenAndServe(); err != nil {
 		log.Fatal("Server failed:", err)
 	}

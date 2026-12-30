@@ -358,7 +358,7 @@ func (a *Agent) review(ctx context.Context) []string {
 	seen := map[string][]string{}
 
 	for _, repo := range a.cfg.Repos {
-		commits, err := recentCommits(ctx, repo)
+		commits, err := a.commits(ctx, repo)
 		if err != nil {
 			log.Printf("agent: %v", err)
 			continue

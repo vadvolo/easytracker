@@ -6,6 +6,7 @@ import (
 )
 
 type Config struct {
+	Host       string // адрес, на котором слушать; пусто = все интерфейсы
 	Port       string
 	DataDir    string
 	LocalDir   string
@@ -15,6 +16,7 @@ type Config struct {
 
 func New(localDir string) *Config {
 	cfg := &Config{
+		Host:       os.Getenv("HOST"),
 		Port:       getEnv("PORT", "8080"),
 		DataDir:    getEnv("DATA_DIR", "./data"),
 		Extensions: parseExtensions(getEnv("EXTENSIONS", ".md,.txt")),

@@ -275,3 +275,26 @@ func TestSplitText(t *testing.T) {
 		t.Errorf("parts = %q", parts)
 	}
 }
+
+func TestGitHubCommits(t *testing.T) {
+	f := newFixture(t)
+	gh := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/repos/me/site/commits" || r.URL.Query().Get("since") != "2025-06-05T12:00:00Z" || r.Header.Get("Authorization") != "Bearer gh" {
+			w.WriteHeader(404)
+			return
+		}
+		io.WriteString(w, `[{"sha":"m","parents":[{},{}],"commit":{"message":"merge"}},
+			{"sha":"b","parents":[{}],"commit":{"message":"second","author":{"name":"T"}}},
+			{"sha":"a","parents":[{}],"commit":{"message":"first","author":{"name":"T"}}}]`)
+	}))
+	defer gh.Close()
+	f.cfg.githubURL, f.cfg.GitHubToken = gh.URL, "gh"
+
+	got, err := f.commits(context.Background(), Repo{"site", "github:me/site"})
+	if err != nil || len(got) != 2 || got[0] != (commit{"site", "a", "T", "first"}) || got[1].Hash != "b" {
+		t.Errorf("got %+v, %v", got, err)
+	}
+	if _, err := f.commits(context.Background(), Repo{"site", "github:me/none"}); err == nil {
+		t.Error("404 is not an error")
+	}
+}

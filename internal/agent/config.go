@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	_ "time/tzdata" // AGENT_TZ должен работать и без tzdata на сервере
 )
 
 type Config struct {
@@ -19,14 +20,17 @@ type Config struct {
 	Location      *time.Location
 	ReviewEvery   time.Duration
 	Repos         []Repo
+	GitHubToken   string // нужен только для приватных репозиториев
 	StateFile     string
 
 	// Переопределяются в тестах.
 	telegramURL string
+	githubURL   string
 	claudeURL   string
 }
 
-// Repo — локальный git-репозиторий, коммиты которого относятся к проекту.
+// Repo — репозиторий, коммиты которого относятся к проекту. Path — путь к
+// локальной копии либо "github:owner/repo".
 type Repo struct {
 	Project string
 	Path    string
@@ -42,7 +46,9 @@ func LoadConfigFromEnv(stateFile string) (Config, error) {
 		Model:         env("AGENT_MODEL", "claude-opus-5-6"),
 		Location:      time.Local,
 		StateFile:     stateFile,
+		GitHubToken:   os.Getenv("AGENT_GITHUB_TOKEN"),
 		telegramURL:   "https://api.telegram.org",
+		githubURL:     "https://api.github.com",
 		claudeURL:     "https://api.anthropic.com",
 	}
 	if cfg.APIKey == "" {
@@ -79,7 +85,7 @@ func LoadConfigFromEnv(stateFile string) (Config, error) {
 	for _, s := range splitList(os.Getenv("AGENT_REPOS")) {
 		project, path, ok := strings.Cut(s, "=")
 		if !ok || project == "" || path == "" {
-			return cfg, fmt.Errorf("AGENT_REPOS: %q is not project-id=/path/to/repo", s)
+			return cfg, fmt.Errorf("AGENT_REPOS: %q is not project-id=/path/to/repo or project-id=github:owner/repo", s)
 		}
 		cfg.Repos = append(cfg.Repos, Repo{Project: project, Path: path})
 	}
