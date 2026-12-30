@@ -1,6 +1,7 @@
 package storage
 
 import (
+	"fmt"
 	"regexp"
 	"strconv"
 	"strings"
@@ -156,8 +157,6 @@ func AppendEntry(content, date, text string) string {
 				for j := insertPos; j < sectionEnd; j++ {
 					if noteRegex.MatchString(strings.TrimSpace(lines[j])) {
 						insertPos = j + 1
-					} else if strings.TrimSpace(lines[j]) == "" {
-						insertPos = j + 1
 					} else {
 						break
 					}
@@ -174,6 +173,54 @@ func AppendEntry(content, date, text string) string {
 	}
 
 	return strings.Join(lines, "\n")
+}
+
+// SetTaskStatus меняет статус задачи ("open" | "done" | "paused") и, если
+// note не пуст, добавляет заметку под ней. Задача ищется по исходной строке
+// raw; line нужен, чтобы различать одинаковые строки, и может устареть.
+func SetTaskStatus(content string, line int, raw, status, note string) (string, error) {
+	mark, ok := map[string]string{"open": " ", "done": "x", "paused": "~"}[status]
+	if !ok {
+		return "", fmt.Errorf("unknown status: %q", status)
+	}
+
+	raw = strings.TrimSpace(raw)
+	if !taskRegex.MatchString(raw) {
+		return "", fmt.Errorf("not a task line: %q", raw)
+	}
+
+	lines := strings.Split(content, "\n")
+	idx := -1
+	if line >= 1 && line <= len(lines) && strings.TrimSpace(lines[line-1]) == raw {
+		idx = line - 1
+	} else {
+		for i, l := range lines {
+			if strings.TrimSpace(l) != raw {
+				continue
+			}
+			if idx != -1 {
+				return "", fmt.Errorf("several identical tasks, line number is required: %q", raw)
+			}
+			idx = i
+		}
+	}
+	if idx == -1 {
+		return "", fmt.Errorf("task not found: %q", raw)
+	}
+
+	box := strings.Index(lines[idx], "- [")
+	indent := lines[idx][:box]
+	lines[idx] = lines[idx][:box+3] + mark + lines[idx][box+4:]
+
+	if note = strings.Join(strings.Fields(note), " "); note != "" {
+		pos := idx + 1
+		for pos < len(lines) && noteRegex.MatchString(strings.TrimSpace(lines[pos])) {
+			pos++
+		}
+		lines = append(lines[:pos], append([]string{indent + "  > " + note}, lines[pos:]...)...)
+	}
+
+	return strings.Join(lines, "\n"), nil
 }
 
 // GetTodayDate - публичная функция для получения сегодняшней даты в формате YYYY-MM-DD
