@@ -230,7 +230,12 @@ func main() {
 	}
 
 	// Static files
-	mux.Handle("/", http.FileServer(http.Dir("web")))
+	static := http.FileServer(http.Dir("web"))
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		// Браузер сверяется с сервером, иначе после обновления остаётся старый app.js.
+		w.Header().Set("Cache-Control", "no-cache")
+		static.ServeHTTP(w, r)
+	})
 
 	// Wrap with middleware
 	// Apply auth middleware only if auth is enabled

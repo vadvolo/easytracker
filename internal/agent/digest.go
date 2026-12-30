@@ -49,12 +49,19 @@ func collect(st storage.Storage, old map[string]map[string]string) (*facts, map[
 			return nil, nil, err
 		}
 		now := map[string]string{}
+		ticketKey := storage.TicketKey(content)
 		for _, e := range entries {
 			key := taskKey(e.Raw)
 			now[key] = e.Status
 			ref := taskRef{p.ID, key, e.Date}
 
-			if before, known := old[p.ID][key]; before != e.Status {
+			before, known := old[p.ID][key]
+			if !known {
+				// Задаче могли выдать номер после прошлого снимка — это не новая задача.
+				_, text := storage.SplitTicket(key, ticketKey)
+				before, known = old[p.ID][text]
+			}
+			if before != e.Status {
 				switch {
 				case e.Status == "done":
 					f.Done = append(f.Done, ref)

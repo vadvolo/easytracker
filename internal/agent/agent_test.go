@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -130,10 +131,10 @@ func TestForwardedMessageBecomesTask(t *testing.T) {
 	f.deliver(t)
 
 	got, _ := f.st.Read("site")
-	if !strings.Contains(got, "## 2025-06-12\n\n- [ ] Сделать страницу оплаты #pay\n  > просит Иван") {
+	if !strings.Contains(got, "## 2025-06-12\n\n- [ ] SITE-1 Сделать страницу оплаты #pay\n  > просит Иван") {
 		t.Errorf("file:\n%s", got)
 	}
-	if len(f.sent) != 1 || f.sent[0] != "➕ site: Сделать страницу оплаты #pay" {
+	if len(f.sent) != 1 || f.sent[0] != "➕ site: SITE-1 Сделать страницу оплаты #pay" {
 		t.Errorf("sent = %q", f.sent)
 	}
 	// Комментарий и пересланное ушли одним запросом, блоки ответа вернулись как есть.
@@ -276,25 +277,143 @@ func TestSplitText(t *testing.T) {
 	}
 }
 
-func TestGitHubCommits(t *testing.T) {
-	f := newFixture(t)
+func fakeGitHub(t *testing.T, f *fixture, routes map[string]string) {
+	t.Helper()
 	gh := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/repos/me/site/commits" || r.URL.Query().Get("since") != "2025-06-05T12:00:00Z" || r.Header.Get("Authorization") != "Bearer gh" {
+		body, ok := routes[strings.TrimPrefix(r.URL.Path, "/repos/me/site/")]
+		if !ok || r.Header.Get("Authorization") != "Bearer gh" {
 			w.WriteHeader(404)
 			return
 		}
-		io.WriteString(w, `[{"sha":"m","parents":[{},{}],"commit":{"message":"merge"}},
-			{"sha":"b","parents":[{}],"commit":{"message":"second","author":{"name":"T"}}},
-			{"sha":"a","parents":[{}],"commit":{"message":"first","author":{"name":"T"}}}]`)
+		io.WriteString(w, body)
 	}))
-	defer gh.Close()
+	t.Cleanup(gh.Close)
 	f.cfg.githubURL, f.cfg.GitHubToken = gh.URL, "gh"
+}
 
+func TestGitHubCommits(t *testing.T) {
+	f := newFixture(t)
+	fakeGitHub(t, f, map[string]string{"commits": `[{"sha":"m","parents":[{},{}],"commit":{"message":"merge"}},
+		{"sha":"b","parents":[{}],"commit":{"message":"second","author":{"name":"T"}}},
+		{"sha":"a","parents":[{}],"commit":{"message":"first","author":{"name":"T"}}}]`})
 	got, err := f.commits(context.Background(), Repo{"site", "github:me/site"})
 	if err != nil || len(got) != 2 || got[0] != (commit{"site", "a", "T", "first"}) || got[1].Hash != "b" {
 		t.Errorf("got %+v, %v", got, err)
 	}
 	if _, err := f.commits(context.Background(), Repo{"site", "github:me/none"}); err == nil {
 		t.Error("404 is not an error")
+	}
+}
+
+func TestPullRequestProgress(t *testing.T) {
+	f := newFixture(t, Repo{"site", "github:me/site"})
+	ctx := context.Background()
+	open := `{"number":3,"title":"Форма","state":"open","user":{"login":"iv"},"head":{"ref":"form","sha":"abc"},"mergeable_state":"blocked"}`
+	routes := map[string]string{
+		"commits": `[]`,
+		"pulls":   "[" + open + "]",
+		"pulls/3": open,
+		"pulls/3/reviews": `[{"state":"CHANGES_REQUESTED","user":{"login":"a"}},{"state":"COMMENTED","user":{"login":"a"}},
+			{"state":"COMMENTED","user":{"login":"b"}},{"state":"APPROVED","user":{"login":"b"}}]`,
+		"actions/runs": `{"workflow_runs":[{"name":"CI","status":"completed","conclusion":"failure"},{"name":"Lint","status":"queued","conclusion":null}]}`,
+	}
+	fakeGitHub(t, f, routes)
+
+	pr, err := f.pull(ctx, f.cfg.Repos[0], 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(pr.Reviews, ","); got != "a: changes_requested,b: approved" {
+		t.Errorf("reviews = %s", got)
+	}
+	if len(pr.CI) != 3 || pr.CI[0] != "CI: failure" || pr.CI[1] != "Lint: queued" || !strings.Contains(pr.CI[2], "unknown") {
+		t.Errorf("ci = %q", pr.CI)
+	}
+	if out, err := f.githubTools(ctx)[1].run(json.RawMessage(`{"repo":"me/other","number":1}`)); err == nil {
+		t.Errorf("read a repository that is not configured: %s", out)
+	}
+
+	// Первый просмотр только запоминает, мерж закрывает задачу, повтор ничего не делает.
+	if f.review(ctx); len(f.requests) != 0 {
+		t.Fatal("known PRs were reviewed")
+	}
+	routes["pulls"] = `[` + strings.Replace(strings.Replace(open, `"open"`, `"closed"`, 1), `{`, `{"merged_at":"2025-06-12T11:00:00Z",`, 1) + `]`
+	f.replies = []string{
+		toolCall("set_task_status", `{"project_id":"site","line":5,"task":"- [ ] Починить форму !high","status":"done","note":"PR #3"}`),
+		final(""),
+	}
+	if actions := f.review(ctx); len(actions) != 1 || !strings.Contains(f.requests[0], "merged_pull_requests") {
+		t.Fatalf("actions = %q", actions)
+	}
+	if f.review(ctx); len(f.requests) != 2 {
+		t.Error("the same merge was reviewed twice")
+	}
+
+	// Без доступа к PR коммиты всё равно разбираются.
+	delete(routes, "pulls")
+	routes["commits"] = `[{"sha":"c1","parents":[{}],"commit":{"message":"логотип"}}]`
+	f.replies = []string{final("")}
+	if f.review(ctx); len(f.requests) != 3 || !strings.Contains(f.requests[2], "логотип") {
+		t.Error("commits were skipped when pull requests are unavailable")
+	}
+}
+
+func TestLoadHosts(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "hosts.json")
+	load := func(s string) ([]Host, error) {
+		if err := os.WriteFile(path, []byte(s), 0600); err != nil {
+			t.Fatal(err)
+		}
+		return loadHosts(path)
+	}
+	hosts, err := load(`{"checks":{"err":"e"},"hosts":[{"name":"a"},{"name":"b","ssh":"u@1.2.3.4","checks":{"docker":"","err":"own"}}]}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(hosts[1].checkNames(), ","); got != "disk,err,failed_services,load" || hosts[1].Checks["err"] != "own" || hosts[0].Checks["err"] != "e" {
+		t.Errorf("checks = %s, %v", got, hosts)
+	}
+	for _, bad := range []string{`{"hosts":[{"name":""}]}`, `{"hosts":[{"name":"a"},{"name":"a"}]}`,
+		`{"hosts":[{"name":"a","ssh":"-oProxyCommand=x"}]}`, `{"hosts":[{"name":"a","sssh":"u@h"}]}`, `{`} {
+		if _, err := load(bad); err == nil {
+			t.Errorf("accepted %s", bad)
+		}
+	}
+}
+
+func TestHostChecks(t *testing.T) {
+	t.Setenv("TELEGRAM_BOT_TOKEN", "SECRET")
+	f := newFixture(t)
+	f.cfg.Hosts = []Host{{Name: "local", Checks: map[string]string{
+		"env": "env", "fail": "echo oops >&2; exit 3", "long": "yes | head -c 20000; echo END"}}}
+	ctx := context.Background()
+	run := f.hostTools(ctx)[0].run
+
+	if out, err := run(json.RawMessage(`{"host":"local","check":"env"}`)); err != nil || strings.Contains(out, "SECRET") {
+		t.Errorf("out = %s, err = %v", out, err)
+	}
+	for _, in := range []string{`{"host":"local","check":"rm -rf /"}`, `{"host":"other","check":"env"}`} {
+		if out, err := run(json.RawMessage(in)); err == nil {
+			t.Errorf("%s was run: %s", in, out)
+		}
+	}
+	res := f.hostReport(ctx)
+	if len(res) != 3 || res[1].Exit != 3 || res[1].Output != "oops" || len(res[2].Output) > maxCheckOutput+100 || !strings.HasSuffix(res[2].Output, "END") {
+		t.Errorf("report = %+v", res)
+	}
+}
+
+// Нумерация старых задач не должна выглядеть в дайджесте как новые задачи.
+func TestDigestIgnoresNumbering(t *testing.T) {
+	f := newFixture(t)
+	_, before, err := collect(f.st, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	content, _ := f.st.Read("site")
+	f.st.Write("site", storage.AssignTickets(content, "SITE"))
+	facts, after, err := collect(f.st, before)
+	if err != nil || facts.changed() || after["site"]["SITE-1 Починить форму !high"] != "open" {
+		t.Errorf("facts = %+v, snapshot = %v, err = %v", facts, after, err)
 	}
 }

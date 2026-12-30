@@ -133,7 +133,8 @@ class EasyTracker {
         
         // Editor events
         this.editor.addEventListener('input', () => this.handleEditorChange());
-        this.saveBtn.addEventListener('click', () => this.saveCurrentProject());
+        this.saveBtn.addEventListener('click', () => this.saveAndNumber());
+        document.getElementById('ticketsBtn').addEventListener('click', () => this.assignTickets());
         this.todayBtn.addEventListener('click', () => this.insertTodayHeader());
         this.reloadBtn.addEventListener('click', () => this.reloadCurrentProject());
         this.saveMyChangesBtn.addEventListener('click', () => this.saveCurrentProject(true));
@@ -477,8 +478,42 @@ class EasyTracker {
         }
     }
 
+    hasTicketKey() {
+        return /^<!--[ \t]*tickets:/m.test(this.editor.value);
+    }
+
+    // Explicit save: also numbers new tasks. Autosave does not, so that text
+    // never moves under the cursor while typing.
+    saveAndNumber() {
+        return this.saveCurrentProject(false, this.hasTicketKey() ? { assign_tickets: true } : null);
+    }
+
+    assignTickets() {
+        if (!this.currentProject) return;
+        if (this.hasTicketKey()) return this.saveAndNumber();
+        
+        const key = prompt('Ключ проекта, например SITE. Все незакрытые задачи получат номера SITE-1, SITE-2…\n' +
+            'Оставьте поле пустым, чтобы подобрать ключ по названию.', '');
+        if (key === null) return;
+        return this.saveCurrentProject(false, { assign_tickets: true, ticket_key: key.trim() || 'auto' });
+    }
+
+    // Show the numbered content, unless the user has typed something meanwhile
+    applyNumbered(sent, numbered) {
+        if (numbered === sent || this.editor.value !== sent) return;
+        const fromEnd = sent.slice(this.editor.selectionEnd).split('\n');
+        const scroll = this.editor.scrollTop;
+        this.editor.value = numbered;
+        // Numbers are added near line starts: keep the line and the distance to its end
+        const lines = numbered.split('\n');
+        const row = lines.length - fromEnd.length;
+        const pos = lines.slice(0, row + 1).join('\n').length - fromEnd[0].length;
+        this.editor.setSelectionRange(pos, pos);
+        this.editor.scrollTop = scroll;
+    }
+
     // force = true overwrites the file even if it was changed externally
-    async saveCurrentProject(force = false) {
+    async saveCurrentProject(force = false, tickets = null) {
         if (!this.currentProject) return;
         const project = this.currentProject;
         const content = this.editor.value;
@@ -491,7 +526,8 @@ class EasyTracker {
                 },
                 body: JSON.stringify({
                     content,
-                    revision: force ? '' : this.baseRevision
+                    revision: force ? '' : this.baseRevision,
+                    ...tickets
                 })
             });
             if (this.currentProject !== project) return;
@@ -501,12 +537,19 @@ class EasyTracker {
                 return;
             }
             
+            if (response.status === 400) {
+                alert((await response.json()).error);
+                return;
+            }
+            
             if (!response.ok) {
                 throw new Error('Failed to save project');
             }
             
-            this.setBase(content, response);
-            this.hasUnsavedChanges = false;
+            const saved = tickets ? await response.text() : content;
+            this.applyNumbered(content, saved);
+            this.setBase(saved, response);
+            this.hasUnsavedChanges = this.editor.value !== saved;
             this.hideConflictBanner();
             this.updatePreview();
             
@@ -824,7 +867,7 @@ class EasyTracker {
             switch (e.key) {
                 case 's':
                     e.preventDefault();
-                    this.saveCurrentProject();
+                    this.saveAndNumber();
                     break;
                 case 't':
                     e.preventDefault();
@@ -961,7 +1004,7 @@ class EasyTracker {
             <div class="task-item">
                 <div class="task-item-header">
                     <div class="task-status-icon ${task.status}">${statusIcon}</div>
-                    <div class="task-text">${this.inlineMarkdown(task.text)}</div>
+                    <div class="task-text">${task.ticket ? `<span class="task-ticket">${task.ticket}</span> ` : ''}${this.inlineMarkdown(task.text)}</div>
                     ${task.date ? `<div class="task-date">${task.date}</div>` : ''}
                     <button class="task-cal-btn" data-task-idx="${idx}" title="Schedule in Google Calendar">📅</button>
                 </div>
@@ -1181,6 +1224,7 @@ class EasyTracker {
             if (response.ok) {
                 this.hasUnsavedChanges = false;
                 this.hideConflictBanner();
+                await this.syncFromServer();
                 this.updateArchitecturePreview();
             } else {
                 console.error('Failed to save architecture');

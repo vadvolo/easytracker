@@ -14,7 +14,7 @@ const keepEvents = 48 * time.Hour
 
 type event struct {
 	Time time.Time `json:"time"`
-	Kind string    `json:"kind"` // "message" | "action" | "reply" | "commit"
+	Kind string    `json:"kind"` // "message" | "action" | "reply" | "commit" | "pr"
 	Text string    `json:"text"`
 }
 
@@ -27,8 +27,10 @@ type state struct {
 	// в том числе руками в редакторе.
 	Snapshot    map[string]map[string]string `json:"snapshot"`
 	SeenCommits map[string][]string          `json:"seen_commits"` // путь репозитория → хеши
-	Pending     map[int64]string             `json:"pending"`      // недоставленные дайджесты
-	Events      []event                      `json:"events"`
+	// SeenPRs — последнее известное состояние PR: репозиторий → номер → состояние.
+	SeenPRs map[string]map[int]string `json:"seen_prs"`
+	Pending map[int64]string          `json:"pending"` // недоставленные дайджесты
+	Events  []event                   `json:"events"`
 }
 
 func loadState(path string) (*state, error) {
@@ -44,6 +46,9 @@ func loadState(path string) (*state, error) {
 	}
 	if s.SeenCommits == nil {
 		s.SeenCommits = map[string][]string{}
+	}
+	if s.SeenPRs == nil {
+		s.SeenPRs = map[string]map[int]string{}
 	}
 	if s.Pending == nil {
 		s.Pending = map[int64]string{}

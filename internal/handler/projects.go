@@ -69,6 +69,13 @@ func (h *Handler) CreateProject(w http.ResponseWriter, r *http.Request) {
 	// Создаем новый проект с базовым содержимым
 	initialContent := "# " + req.Name + "\n\n## " + storage.GetTodayDate() + "\n\n- [ ] Первая задача\n"
 
+	key, err := storage.SuggestTicketKey(h.storage, id)
+	if err != nil {
+		h.writeError(w, "Failed to create project", http.StatusInternalServerError)
+		return
+	}
+	initialContent = storage.SetTickets(initialContent, key, 0)
+
 	if err := h.storage.Write(id, initialContent); err != nil {
 		h.writeError(w, "Failed to create project", http.StatusInternalServerError)
 		return
@@ -112,6 +119,11 @@ func (h *Handler) UpdateProject(w http.ResponseWriter, r *http.Request) {
 		// Revision — X-Revision версии, которую правил клиент. Если файл с тех
 		// пор изменился (например, его дополнил бот), запись отклоняется.
 		Revision string `json:"revision"`
+		// AssignTickets — выдать номера задачам без номера и вернуть новое
+		// содержимое. TicketKey задаёт ключ проекту, у которого его ещё нет;
+		// "auto" подбирает ключ по имени.
+		AssignTickets bool   `json:"assign_tickets"`
+		TicketKey     string `json:"ticket_key"`
 	}
 
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -120,6 +132,17 @@ func (h *Handler) UpdateProject(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var err error
+	if req.AssignTickets {
+		key := ""
+		if storage.TicketKey(req.Content) == "" && req.TicketKey != "" {
+			if key, err = h.newTicketKey(id, req.TicketKey); err != nil {
+				h.writeError(w, err.Error(), http.StatusBadRequest)
+				return
+			}
+		}
+		req.Content = storage.AssignTickets(req.Content, key)
+	}
+
 	if req.Revision == "" {
 		err = h.storage.Write(id, req.Content)
 	} else {
@@ -140,7 +163,28 @@ func (h *Handler) UpdateProject(w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.Header().Set("X-Revision", revision(req.Content))
+	if req.AssignTickets {
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		w.Write([]byte(req.Content))
+		return
+	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// newTicketKey проверяет ключ, который ввёл пользователь, или подбирает свой.
+func (h *Handler) newTicketKey(id, key string) (string, error) {
+	if key == "auto" {
+		return storage.SuggestTicketKey(h.storage, id)
+	}
+	key = strings.ToUpper(strings.TrimSpace(key))
+	if !storage.ValidTicketKey(key) {
+		return "", errors.New("Ключ: от 2 до 10 латинских букв и цифр, первая — буква")
+	}
+	taken, err := storage.TicketKeyTaken(h.storage, id, key)
+	if err == nil && taken {
+		err = errors.New("Ключ " + key + " уже занят другим проектом")
+	}
+	return key, err
 }
 
 func (h *Handler) DeleteProject(w http.ResponseWriter, r *http.Request) {

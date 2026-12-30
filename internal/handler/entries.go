@@ -132,9 +132,14 @@ func (h *Handler) AddProjectEntry(w http.ResponseWriter, r *http.Request) {
 		date = storage.GetTodayDate()
 	}
 
-	err := h.storage.Update(id, func(content string) (string, error) {
-		return storage.AppendEntry(content, date, req.Text), nil
-	})
+	ticket := ""
+	key, err := storage.SuggestTicketKey(h.storage, id)
+	if err == nil {
+		err = h.storage.Update(id, func(content string) (updated string, _ error) {
+			updated, ticket = storage.AddTask(content, date, strings.TrimSpace(req.Text), key)
+			return updated, nil
+		})
+	}
 	if err != nil {
 		if strings.Contains(err.Error(), "not found") {
 			h.writeError(w, "Project not found", http.StatusNotFound)
@@ -144,7 +149,9 @@ func (h *Handler) AddProjectEntry(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
+	json.NewEncoder(w).Encode(map[string]string{"ticket": ticket})
 }
 
 // processCheckboxes преобразует HTML чекбоксы в интерактивные элементы

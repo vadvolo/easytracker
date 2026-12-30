@@ -32,8 +32,8 @@ func (h *AuthHandler) CalendarStatus(w http.ResponseWriter, r *http.Request) {
 type createEventRequest struct {
 	Summary     string `json:"summary"`
 	Description string `json:"description"`
-	Start       string `json:"start"`           // RFC3339, e.g. 2026-12-17T14:00:00+01:00
-	DurationMin int    `json:"duration_min"`    // event length in minutes
+	Start       string `json:"start"`        // RFC3339, e.g. 2026-12-17T14:00:00+01:00
+	DurationMin int    `json:"duration_min"` // event length in minutes
 }
 
 type calendarEventPayload struct {

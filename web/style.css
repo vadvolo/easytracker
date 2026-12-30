@@ -970,6 +970,13 @@ body {
   margin-top: 6px;
 }
 
+.task-ticket {
+  color: var(--accent);
+  font-family: monospace;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
 .task-tag {
   background: var(--accent);
   color: white;

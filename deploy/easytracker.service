@@ -4,19 +4,20 @@ Wants=network-online.target
 After=network-online.target
 
 [Service]
-User=easytracker
+# User и права на папку проектов задаёт 10-deploy.conf, его создаёт install.sh.
 WorkingDirectory=/opt/easytracker
 Environment=HOST=127.0.0.1 DATA_DIR=/var/lib/easytracker
+# Настройки сервера, затем настройки бота из деплоя.
+EnvironmentFile=-/etc/easytracker/easytracker.env
 EnvironmentFile=/etc/easytracker.env
 ExecStart=/opt/easytracker/easytracker
 Restart=always
 RestartSec=10
-StateDirectory=easytracker
 StateDirectoryMode=0700
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
-ProtectHome=true
+ProtectHome=read-only
 
 [Install]
 WantedBy=multi-user.target
