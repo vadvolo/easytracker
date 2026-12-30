@@ -102,10 +102,20 @@ jobs:
           DIGEST_TIME: ${{ vars.DIGEST_TIME }}
           REVIEW_INTERVAL: ${{ vars.REVIEW_INTERVAL }}
           PORT: ${{ vars.PORT }}
+          AUTH_MODE: ${{ vars.AUTH_MODE || 'google' }}
+          GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID || secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          GOOGLE_REDIRECT_URL: ${{ vars.GOOGLE_REDIRECT_URL }}
+          GOOGLE_ALLOWED_EMAILS: ${{ vars.GOOGLE_ALLOWED_EMAILS || secrets.GOOGLE_ALLOWED_EMAILS }}
         run: |
           umask 077
+          if [ "$AUTH_MODE" = google ] && { [ -z "$GOOGLE_CLIENT_ID" ] || [ -z "$GOOGLE_CLIENT_SECRET" ]; }; then
+            echo "::error::AUTH_MODE=google but GOOGLE_CLIENT_ID/GOOGLE_CLIENT_SECRET is empty. Add them under Settings > Environments > production, or set the AUTH_MODE variable to none."
+            exit 1
+          fi
           for name in TELEGRAM_BOT_TOKEN TELEGRAM_ALLOWED_USERS CLAUDE_API_KEY AGENT_GITHUB_TOKEN \
-            AGENT_REPOS AGENT_TZ AGENT_MODEL DIGEST_TIME REVIEW_INTERVAL PORT; do
+            AGENT_REPOS AGENT_TZ AGENT_MODEL DIGEST_TIME REVIEW_INTERVAL PORT \
+            AUTH_MODE GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET GOOGLE_REDIRECT_URL GOOGLE_ALLOWED_EMAILS; do
             value=$(printf '%s' "${!name}" | tr -d '\r\n')
             if [ -n "$value" ]; then printf '%s=%s\n' "$name" "$value"; fi
           done > dist/easytracker.env
