@@ -5,13 +5,54 @@ class EasyTracker {
         this.hasUnsavedChanges = false;
         this.autosaveTimer = null;
         this.requirementsTimer = null;
+        this.architectureTimer = null;
         this.eventSource = null;
         
         this.initializeElements();
         this.initializeEventListeners();
+        this.init();
+    }
+
+    async init() {
+        // Auth gate: if auth is enabled and we are not authenticated,
+        // show the login screen and do not initialize the app.
+        try {
+            const authInfo = await fetch('/api/auth/info').then(r => r.ok ? r.json() : null);
+            if (authInfo && authInfo.enabled) {
+                const probe = await fetch('/api/info');
+                if (probe.status === 401) {
+                    this.showLoginScreen(authInfo);
+                    return;
+                }
+            }
+        } catch (error) {
+            console.error('Auth check failed:', error);
+        }
+
         this.loadAppInfo();
         this.loadProjects();
         this.checkClaudeStatus();
+    }
+
+    showLoginScreen(authInfo) {
+        const loginUrl = (authInfo && authInfo.google_login_url) || '/api/auth/google/login';
+        const overlay = document.createElement('div');
+        overlay.id = 'loginOverlay';
+        overlay.style.cssText = 'position:fixed;inset:0;z-index:9999;display:flex;align-items:center;' +
+            'justify-content:center;background:var(--bg-base,#0f1117);';
+        overlay.innerHTML =
+            '<div style="text-align:center;max-width:360px;padding:40px;">' +
+            '<h1 style="color:var(--text-primary,#e8eaf0);font-size:28px;margin:0 0 8px;">EasyTracker</h1>' +
+            '<p style="color:var(--text-muted,#6b7280);margin:0 0 28px;">Войдите, чтобы продолжить</p>' +
+            '<button id="googleLoginBtn" style="cursor:pointer;width:100%;padding:12px 20px;font-size:15px;' +
+            'border:1px solid var(--border,#2e3248);border-radius:8px;background:var(--bg-elevated,#252836);' +
+            'color:var(--text-primary,#e8eaf0);display:flex;align-items:center;justify-content:center;gap:10px;">' +
+            '<svg width="18" height="18" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>' +
+            'Войти через Google</button></div>';
+        document.body.appendChild(overlay);
+        document.getElementById('googleLoginBtn').addEventListener('click', () => {
+            window.location.href = loginUrl;
+        });
     }
 
     initializeElements() {
@@ -50,6 +91,9 @@ class EasyTracker {
         // Requirements elements
         this.requirementsEditor = document.getElementById('requirementsEditor');
         this.requirementsPreview = document.getElementById('requirementsPreview');
+        this.architectureEditor = document.getElementById('architectureEditor');
+        this.architecturePreview = document.getElementById('architecturePreview');
+        this.saveArchitectureBtn = document.getElementById('saveArchitectureBtn');
         this.saveRequirementsBtn = document.getElementById('saveRequirementsBtn');
         
         // AI elements
@@ -98,7 +142,9 @@ class EasyTracker {
         // Requirements events
         this.requirementsEditor.addEventListener('input', () => this.handleRequirementsChange());
         this.saveRequirementsBtn.addEventListener('click', () => this.saveRequirements());
-        
+        this.architectureEditor.addEventListener('input', () => this.handleArchitectureChange());
+        this.saveArchitectureBtn.addEventListener('click', () => this.saveArchitecture());
+
         // AI events
         this.aiRequirementsBtn.addEventListener('click', () => this.switchTab('requirements-ai'));
         this.aiTasksBtn.addEventListener('click', () => this.switchTab('tasks-ai'));
@@ -143,6 +189,11 @@ class EasyTracker {
             this.loadTasksView();
         });
         this.groupByStatus.addEventListener('change', () => this.loadTasksView());
+        // Calendar scheduler: open the inline form when a task's 📅 is clicked
+        this.tasksContent.addEventListener('click', (e) => {
+            const btn = e.target.closest('.task-cal-btn');
+            if (btn) this.openScheduler(btn);
+        });
         this.dateFilter.addEventListener('keydown', (e) => {
             if (e.key === 'Enter') {
                 this.loadTasksView();
@@ -320,6 +371,15 @@ class EasyTracker {
         return div.innerHTML;
     }
 
+    // Render a small subset of inline Markdown (bold, inline code) safely:
+    // escape first, then apply formatting so raw ** and ` are not shown literally.
+    inlineMarkdown(text) {
+        let html = this.escapeHtml(text);
+        html = html.replace(/`([^`]+)`/g, '<code>$1</code>');
+        html = html.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+        return html;
+    }
+
     async loadProject(project) {
         if (this.hasUnsavedChanges) {
             if (!confirm('You have unsaved changes. Load another project?')) {
@@ -343,7 +403,7 @@ class EasyTracker {
             
             this.showEditor();
             this.updatePreview();
-            this.loadRequirements();
+            this.switchSection('tasks');
             this.renderProjectsList(await this.fetchProjects());
             
         } catch (error) {
@@ -556,6 +616,8 @@ class EasyTracker {
             this.loadTasksView();
         } else if (tab === 'requirements-preview') {
             this.updateRequirementsPreview();
+        } else if (tab === 'architecture-preview') {
+            this.updateArchitecturePreview();
         }
     }
 
@@ -847,6 +909,9 @@ class EasyTracker {
     }
 
     renderTasksView(data) {
+        // Reset the per-render task registry used by the calendar scheduler.
+        this._scheduleTasks = [];
+
         if (data.total === 0) {
             this.tasksContent.innerHTML = '<div class="no-tasks">No tasks found</div>';
             return;
@@ -890,13 +955,15 @@ class EasyTracker {
         const statusIcon = this.getStatusIcon(task.status);
         const metaTags = this.renderTaskMeta(task);
         const note = task.note ? `<div class="task-note">${this.escapeHtml(task.note)}</div>` : '';
-        
+        const idx = this._scheduleTasks.push(task) - 1;
+
         return `
             <div class="task-item">
                 <div class="task-item-header">
                     <div class="task-status-icon ${task.status}">${statusIcon}</div>
-                    <div class="task-text">${this.escapeHtml(task.text)}</div>
+                    <div class="task-text">${this.inlineMarkdown(task.text)}</div>
                     ${task.date ? `<div class="task-date">${task.date}</div>` : ''}
+                    <button class="task-cal-btn" data-task-idx="${idx}" title="Schedule in Google Calendar">📅</button>
                 </div>
                 ${metaTags ? `<div class="task-meta">${metaTags}</div>` : ''}
                 ${note}
@@ -912,6 +979,83 @@ class EasyTracker {
                 return '⏸';
             default:
                 return '';
+        }
+    }
+
+    openScheduler(btn) {
+        const taskItem = btn.closest('.task-item');
+        if (!taskItem) return;
+
+        // Toggle: if this task already has an open scheduler, close it.
+        const existing = taskItem.querySelector('.task-scheduler');
+        if (existing) { existing.remove(); return; }
+        // Only one scheduler open at a time.
+        document.querySelectorAll('.task-scheduler').forEach(el => el.remove());
+
+        const task = this._scheduleTasks[parseInt(btn.dataset.taskIdx, 10)];
+        if (!task) return;
+
+        const now = new Date();
+        const pad = n => String(n).padStart(2, '0');
+        const dateVal = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+        const timeVal = `${pad((now.getHours() + 1) % 24)}:00`;
+
+        const panel = document.createElement('div');
+        panel.className = 'task-scheduler';
+        panel.innerHTML = `
+            <input type="date" class="sched-date" value="${dateVal}">
+            <input type="time" class="sched-time" value="${timeVal}">
+            <input type="number" class="sched-dur" value="60" min="5" step="5" title="Duration (minutes)">
+            <span class="sched-dur-label">мин</span>
+            <button class="btn btn-sm btn-primary sched-add">В календарь</button>
+            <button class="btn btn-sm btn-secondary sched-cancel">Отмена</button>
+            <span class="sched-status"></span>
+        `;
+        taskItem.appendChild(panel);
+
+        panel.querySelector('.sched-cancel').addEventListener('click', () => panel.remove());
+        panel.querySelector('.sched-add').addEventListener('click', () => this.submitSchedule(panel, task));
+    }
+
+    async submitSchedule(panel, task) {
+        const date = panel.querySelector('.sched-date').value;
+        const time = panel.querySelector('.sched-time').value;
+        const dur = parseInt(panel.querySelector('.sched-dur').value, 10) || 60;
+        const statusEl = panel.querySelector('.sched-status');
+        if (!date || !time) { statusEl.textContent = 'Укажите дату и время'; return; }
+
+        // Build an RFC3339 start with the local timezone offset.
+        const local = new Date(`${date}T${time}:00`);
+        const offMin = -local.getTimezoneOffset();
+        const sign = offMin >= 0 ? '+' : '-';
+        const p2 = n => String(Math.abs(n)).padStart(2, '0');
+        const start = `${date}T${time}:00${sign}${p2(Math.floor(Math.abs(offMin) / 60))}:${p2(Math.abs(offMin) % 60)}`;
+
+        statusEl.textContent = '…';
+        try {
+            const resp = await fetch('/api/calendar/event', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    summary: task.text,
+                    description: task.note || '',
+                    start: start,
+                    duration_min: dur
+                })
+            });
+            const data = await resp.json().catch(() => ({}));
+            if (resp.status === 201) {
+                const link = data.html_link
+                    ? `<a href="${data.html_link}" target="_blank" rel="noopener">открыть</a>`
+                    : 'готово';
+                panel.innerHTML = `<span class="sched-ok">✓ Добавлено в календарь — ${link}</span>`;
+            } else if (resp.status === 403) {
+                statusEl.innerHTML = 'Нет доступа к календарю — <a href="/api/auth/google/login">войти заново</a>';
+            } else {
+                statusEl.textContent = data.error ? `Ошибка: ${data.error}` : 'Не удалось создать событие';
+            }
+        } catch (error) {
+            statusEl.textContent = 'Сетевая ошибка';
         }
     }
 
@@ -1011,6 +1155,78 @@ class EasyTracker {
         }
     }
 
+    handleArchitectureChange() {
+        this.hasUnsavedChanges = true;
+        this.debouncedSaveArchitecture();
+    }
+
+    debouncedSaveArchitecture() {
+        clearTimeout(this.architectureTimer);
+        this.architectureTimer = setTimeout(() => {
+            this.saveArchitecture();
+        }, 1500);
+    }
+
+    async saveArchitecture() {
+        if (!this.currentProject) return;
+
+        try {
+            const content = this.architectureEditor.value;
+            const response = await fetch(`/api/projects/${this.currentProject.id}/architecture`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'text/plain' },
+                body: content
+            });
+
+            if (response.ok) {
+                this.hasUnsavedChanges = false;
+                this.hideConflictBanner();
+                await this.syncFromServer();
+                this.updateArchitecturePreview();
+            } else {
+                console.error('Failed to save architecture');
+            }
+        } catch (error) {
+            console.error('Failed to save architecture:', error);
+        }
+    }
+
+    async loadArchitecture() {
+        if (!this.currentProject) return;
+
+        try {
+            const response = await fetch(`/api/projects/${this.currentProject.id}/architecture`);
+            if (response.ok) {
+                const content = await response.text();
+                this.architectureEditor.value = content;
+                this.updateArchitecturePreview();
+                this.hasUnsavedChanges = false;
+            }
+        } catch (error) {
+            console.error('Failed to load architecture:', error);
+        }
+    }
+
+    async updateArchitecturePreview() {
+        if (!this.currentProject) return;
+
+        try {
+            const content = this.architectureEditor.value;
+            const response = await fetch(`/api/projects/${this.currentProject.id}/render`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'text/plain' },
+                body: content
+            });
+
+            if (response.ok) {
+                const html = await response.text();
+                this.architecturePreview.innerHTML = html;
+            }
+        } catch (error) {
+            console.error('Failed to update architecture preview:', error);
+        }
+    }
+
     // Section switching functionality
     switchSection(sectionName) {
         // Update section buttons
@@ -1032,6 +1248,8 @@ class EasyTracker {
         // Load appropriate content
         if (sectionName === 'requirements') {
             this.loadRequirements();
+        } else if (sectionName === 'architecture') {
+            this.loadArchitecture();
         } else if (sectionName === 'tasks') {
             // Tasks content is loaded when project is opened
             // Check if we need to update the tasks view

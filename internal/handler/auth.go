@@ -76,18 +76,29 @@ func (h *AuthHandler) HandleLogout(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Extract token from header
+	// Extract token from header, falling back to the session cookie (browser flow)
 	tokenValue := extractBearerToken(r)
+	if tokenValue == "" {
+		if c, err := r.Cookie("auth_token"); err == nil {
+			tokenValue = c.Value
+		}
+	}
 	if tokenValue == "" {
 		http.Error(w, "No token provided", http.StatusBadRequest)
 		return
 	}
 
-	// Revoke token
-	if err := h.authManager.RevokeToken(tokenValue); err != nil {
-		http.Error(w, "Failed to logout", http.StatusInternalServerError)
-		return
-	}
+	// Revoke token (best effort) and clear the session cookie
+	_ = h.authManager.RevokeToken(tokenValue)
+	http.SetCookie(w, &http.Cookie{
+		Name:     "auth_token",
+		Value:    "",
+		Path:     "/",
+		MaxAge:   -1,
+		HttpOnly: true,
+		Secure:   true,
+		SameSite: http.SameSiteLaxMode,
+	})
 
 	w.WriteHeader(http.StatusOK)
 	json.NewEncoder(w).Encode(map[string]string{"message": "Logged out successfully"})
@@ -137,7 +148,7 @@ func (h *AuthHandler) HandleGoogleCallback(w http.ResponseWriter, r *http.Reques
 	}
 
 	// Authenticate with Google
-	user, token, err := h.authManager.AuthenticateGoogleUser(code)
+	_, token, err := h.authManager.AuthenticateGoogleUser(code)
 	if errors.Is(err, auth.ErrNotAllowed) {
 		http.Error(w, "Forbidden", http.StatusForbidden)
 		return
@@ -147,18 +158,17 @@ func (h *AuthHandler) HandleGoogleCallback(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	// Return token to client (or redirect to app with token)
-	// For SPA, we'll return JSON
-	resp := LoginResponse{
-		Token:     token.Value,
-		ExpiresAt: token.ExpiresAt,
-		User:      user,
-	}
-
-	// You might want to redirect to the app with the token in a query param or cookie
-	// For now, we'll return JSON
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(resp)
+	// Set the session cookie (read by the auth middleware) and redirect to the app.
+	http.SetCookie(w, &http.Cookie{
+		Name:     "auth_token",
+		Value:    token.Value,
+		Path:     "/",
+		Expires:  token.ExpiresAt,
+		HttpOnly: true,
+		Secure:   true,
+		SameSite: http.SameSiteLaxMode,
+	})
+	http.Redirect(w, r, "/", http.StatusFound)
 }
 
 // HandleMe returns the current user information

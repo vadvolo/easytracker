@@ -57,3 +57,6 @@ tmp/
 
 # MCP binary
 /easytracker-mcp
+
+# Build artifacts
+/build/

@@ -14,10 +14,12 @@ var (
 	// Регулярные выражения для парсинга
 	dateHeaderRegex = regexp.MustCompile(`^## (\d{4}-\d{2}-\d{2})`)
 	taskRegex       = regexp.MustCompile(`^- \[([x~\s])\] (.+)`)
-	tagRegex        = regexp.MustCompile(`#(\w+)`)
-	assigneeRegex   = regexp.MustCompile(`@(\w+)`)
-	priorityRegex   = regexp.MustCompile(`!(high|med|low)`)
-	noteRegex       = regexp.MustCompile(`^> (.+)`)
+	// Tag must start with a letter, so bare numbers like "#161" (e.g. "PR #161")
+	// are kept as text, not treated as tags. Hyphens are allowed (#netstack-annet).
+	tagRegex      = regexp.MustCompile(`#([A-Za-z][\w-]*)`)
+	assigneeRegex = regexp.MustCompile(`@(\w+)`)
+	priorityRegex = regexp.MustCompile(`!(high|med|low)`)
+	noteRegex     = regexp.MustCompile(`^> (.+)`)
 )
 
 func ParseLog(content string) ([]model.Entry, error) {
@@ -324,4 +326,89 @@ func UpdateRequirements(content, newRequirements string) string {
 	}
 
 	return strings.Join(result, "\n")
+}
+
+// extractSection returns the "## <name>" (or "# <name>") section of content,
+// from its heading up to the next heading. Returns "" if the section is absent.
+func extractSection(content, name string) string {
+	lower := strings.ToLower(name)
+	lines := strings.Split(content, "\n")
+	var out []string
+	in := false
+	for _, line := range lines {
+		line = strings.TrimSpace(line)
+		if strings.ToLower(line) == "## "+lower || strings.ToLower(line) == "# "+lower {
+			in = true
+			out = append(out, line)
+			continue
+		}
+		if in {
+			if strings.HasPrefix(line, "## ") && !strings.HasPrefix(strings.ToLower(line), "## "+lower) ||
+				strings.HasPrefix(line, "# ") && !strings.HasPrefix(strings.ToLower(line), "# "+lower) {
+				break
+			}
+			out = append(out, line)
+		}
+	}
+	return strings.Join(out, "\n")
+}
+
+// updateSection replaces the "## <name>" section with newContent. If the section
+// is absent it is inserted after the first "# " title (or prepended if none).
+func updateSection(content, name, newContent string) string {
+	lower := strings.ToLower(name)
+	lines := strings.Split(content, "\n")
+	var result []string
+	in := false
+	processed := false
+	for _, line := range lines {
+		t := strings.TrimSpace(line)
+		if strings.ToLower(t) == "## "+lower || strings.ToLower(t) == "# "+lower {
+			in = true
+			result = append(result, strings.Split(newContent, "\n")...)
+			processed = true
+			continue
+		}
+		if in {
+			if strings.HasPrefix(t, "## ") && !strings.HasPrefix(strings.ToLower(t), "## "+lower) ||
+				strings.HasPrefix(t, "# ") && !strings.HasPrefix(strings.ToLower(t), "# "+lower) {
+				in = false
+				result = append(result, line)
+			}
+			continue
+		}
+		result = append(result, line)
+	}
+	if !processed {
+		titleFound := false
+		var final []string
+		for _, line := range result {
+			final = append(final, line)
+			if !titleFound && strings.HasPrefix(strings.TrimSpace(line), "# ") {
+				titleFound = true
+				final = append(final, "")
+				final = append(final, strings.Split(newContent, "\n")...)
+				final = append(final, "")
+			}
+		}
+		if !titleFound {
+			final = append(strings.Split(newContent, "\n"), final...)
+		}
+		result = final
+	}
+	return strings.Join(result, "\n")
+}
+
+// ExtractArchitecture извлекает секцию Architecture из Markdown содержимого.
+func ExtractArchitecture(content string) string {
+	s := extractSection(content, "Architecture")
+	if strings.TrimSpace(s) == "" {
+		return "## Architecture\n\n<!-- Describe the system architecture here -->\n"
+	}
+	return s
+}
+
+// UpdateArchitecture обновляет секцию Architecture в Markdown содержимом.
+func UpdateArchitecture(content, newArchitecture string) string {
+	return updateSection(content, "Architecture", newArchitecture)
 }
