@@ -1,6 +1,6 @@
 #!/bin/sh
 # Ставит или обновляет EasyTracker. Запускается на сервере от root из папки
-# с распакованной сборкой: easytracker, web/, easytracker.service, easytracker.env.
+# с распакованной сборкой: easytracker, web/, private/, easytracker.service, easytracker.env.
 #
 # Настройки сервера (вход, DATA_DIR, PORT) живут в /etc/easytracker/easytracker.env,
 # деплой их только читает. Сам он пишет /etc/easytracker.env с настройками бота.
@@ -56,7 +56,7 @@ fi
 
 rm -rf "$prev"
 install -d -m 700 "$prev"
-for f in "$app/easytracker" "$app/web" "$bot_env" "$unit" "$dropin"; do
+for f in "$app/easytracker" "$app/web" "$app/private" "$bot_env" "$unit" "$dropin"; do
 	if [ -e "$f" ]; then cp -a "$f" "$prev/"; fi
 done
 
@@ -64,8 +64,10 @@ restore() {
 	[ -e "$prev/easytracker" ] || return 0
 	cp -a "$prev/easytracker" "$app/easytracker.new"
 	mv -f "$app/easytracker.new" "$app/easytracker"
-	rm -rf "$app/web"
-	if [ -e "$prev/web" ]; then cp -a "$prev/web" "$app/web"; fi
+	for d in web private; do
+		rm -rf "${app:?}/$d"
+		if [ -e "$prev/$d" ]; then cp -a "$prev/$d" "$app/$d"; fi
+	done
 	for f in "$bot_env" "$unit" "$dropin"; do
 		if [ -e "$prev/${f##*/}" ]; then cp -a "$prev/${f##*/}" "$f"; else rm -f "$f"; fi
 	done
@@ -88,6 +90,11 @@ mv -f "$app/easytracker.new" "$app/easytracker"
 rm -rf "$app/web"
 cp -r web "$app/web"
 chmod -R a+rX "$app/web"
+# Конфиг хостов и SSH-ключ бота: читать их должен только сервис.
+rm -rf "$app/private"
+cp -r private "$app/private"
+chown -R "$user" "$app/private"
+chmod -R u=rwX,go= "$app/private"
 install -m 600 easytracker.env "$bot_env"
 install -m 644 easytracker.service "$unit"
 {

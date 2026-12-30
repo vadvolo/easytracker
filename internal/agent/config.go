@@ -21,6 +21,8 @@ type Config struct {
 	ReviewEvery   time.Duration
 	Repos         []Repo
 	GitHubToken   string // нужен только для приватных репозиториев
+	Hosts         []Host
+	SSHKey        string // пусто — ключи по умолчанию
 	StateFile     string
 
 	// Переопределяются в тестах.
@@ -88,6 +90,12 @@ func LoadConfigFromEnv(stateFile string) (Config, error) {
 			return cfg, fmt.Errorf("AGENT_REPOS: %q is not project-id=/path/to/repo or project-id=github:owner/repo", s)
 		}
 		cfg.Repos = append(cfg.Repos, Repo{Project: project, Path: path})
+	}
+	cfg.SSHKey = os.Getenv("AGENT_SSH_KEY")
+	if path := os.Getenv("AGENT_HOSTS_FILE"); path != "" {
+		if cfg.Hosts, err = loadHosts(path); err != nil {
+			return cfg, fmt.Errorf("AGENT_HOSTS_FILE: %w", err)
+		}
 	}
 	return cfg, nil
 }

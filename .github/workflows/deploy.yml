@@ -33,6 +33,7 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_ALLOWED_USERS: ${{ vars.TELEGRAM_ALLOWED_USERS || secrets.TELEGRAM_ALLOWED_USERS }}
           CLAUDE_TOKEN: ${{ secrets.CLAUDE_TOKEN }}
+          AGENT_HOSTS: ${{ secrets.AGENT_HOSTS }}
         run: |
           ok=1
           for name in DEPLOY_HOST_IP DEPLOY_SSH_RSA TELEGRAM_BOT_TOKEN TELEGRAM_ALLOWED_USERS CLAUDE_TOKEN; do
@@ -43,6 +44,10 @@ jobs:
           done
           if [[ "$CLAUDE_TOKEN" == sk-ant-oat* ]]; then
             echo "::error::CLAUDE_TOKEN is a subscription token. An API key from platform.claude.com is needed (sk-ant-api...)."
+            ok=0
+          fi
+          if [ -n "$AGENT_HOSTS" ] && ! jq -e '.hosts' <<< "$AGENT_HOSTS" > /dev/null 2>&1; then
+            echo "::error::AGENT_HOSTS is not valid JSON with a \"hosts\" list. See the example in README."
             ok=0
           fi
           [ "$ok" = 1 ]
@@ -102,10 +107,22 @@ jobs:
           DIGEST_TIME: ${{ vars.DIGEST_TIME }}
           REVIEW_INTERVAL: ${{ vars.REVIEW_INTERVAL }}
           PORT: ${{ vars.PORT }}
+          AGENT_HOSTS: ${{ secrets.AGENT_HOSTS }}
+          HOSTS_KEY: ${{ secrets.AGENT_SSH_KEY }}
         run: |
           umask 077
+          # Пути должны совпадать с private в deploy/install.sh.
+          mkdir dist/private
+          if [ -n "$AGENT_HOSTS" ]; then
+            printf '%s\n' "$AGENT_HOSTS" > dist/private/hosts.json
+            export AGENT_HOSTS_FILE=/opt/easytracker/private/hosts.json
+          fi
+          if [ -n "$HOSTS_KEY" ]; then
+            printf '%s\n' "$HOSTS_KEY" | tr -d '\r' > dist/private/ssh_key
+            export AGENT_SSH_KEY=/opt/easytracker/private/ssh_key
+          fi
           for name in TELEGRAM_BOT_TOKEN TELEGRAM_ALLOWED_USERS CLAUDE_API_KEY AGENT_GITHUB_TOKEN \
-            AGENT_REPOS AGENT_TZ AGENT_MODEL DIGEST_TIME REVIEW_INTERVAL PORT; do
+            AGENT_REPOS AGENT_TZ AGENT_MODEL DIGEST_TIME REVIEW_INTERVAL PORT AGENT_HOSTS_FILE AGENT_SSH_KEY; do
             value=$(printf '%s' "${!name}" | tr -d '\r\n')
             if [ -n "$value" ]; then printf '%s=%s\n' "$name" "$value"; fi
           done > dist/easytracker.env
