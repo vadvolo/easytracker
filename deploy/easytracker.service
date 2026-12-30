@@ -1,0 +1,22 @@
+[Unit]
+Description=EasyTracker with Telegram bot
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=easytracker
+WorkingDirectory=/opt/easytracker
+Environment=HOST=127.0.0.1 DATA_DIR=/var/lib/easytracker
+EnvironmentFile=/etc/easytracker.env
+ExecStart=/opt/easytracker/easytracker
+Restart=always
+RestartSec=10
+StateDirectory=easytracker
+StateDirectoryMode=0700
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

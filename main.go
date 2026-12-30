@@ -1,28 +1,37 @@
 package main
 
 import (
+	"context"
+	_ "embed"
 	"flag"
 	"log"
+	"net"
 	"net/http"
+	"path/filepath"
 	"strings"
 
+	"easytracker/internal/agent"
 	"easytracker/internal/auth"
 	"easytracker/internal/config"
 	"easytracker/internal/handler"
 	"easytracker/internal/storage"
 )
 
+//go:embed VERSION
+var version string
+
 func main() {
 	localDir := flag.String("local", "", "local directory path (enables local mode)")
 	flag.Parse()
 
 	cfg := config.New(*localDir)
+	cfg.Version = strings.TrimSpace(version)
 
 	// Initialize auth manager
 	authConfig := auth.LoadConfigFromEnv()
 	authManager := auth.NewManager(authConfig)
 
-	log.Printf("Starting EasyTracker server...")
+	log.Printf("Starting EasyTracker %s...", cfg.Version)
 	log.Printf("Mode: %s", cfg.Mode())
 	if cfg.IsLocal {
 		log.Printf("Local directory: %s", cfg.LocalDir)
@@ -35,6 +44,23 @@ func main() {
 	storage, err := storage.NewFileStorage(cfg)
 	if err != nil {
 		log.Fatal("Failed to initialize storage:", err)
+	}
+
+	if agent.Enabled() {
+		dir := cfg.DataDir
+		if cfg.IsLocal {
+			dir = cfg.LocalDir
+		}
+		agentConfig, err := agent.LoadConfigFromEnv(filepath.Join(dir, ".easytracker", "agent.json"))
+		if err != nil {
+			log.Fatal("Telegram bot: ", err)
+		}
+		bot, err := agent.New(agentConfig, storage)
+		if err != nil {
+			log.Fatal("Telegram bot: ", err)
+		}
+		go bot.Run(context.Background())
+		log.Printf("Telegram bot: enabled")
 	}
 
 	handlers := handler.New(storage, cfg)
@@ -196,11 +222,11 @@ func main() {
 	finalHandler = handler.WithCORS(handler.WithLogging(finalHandler))
 
 	server := &http.Server{
-		Addr:    ":" + cfg.Port,
+		Addr:    net.JoinHostPort(cfg.Host, cfg.Port),
 		Handler: finalHandler,
 	}
 
-	log.Printf("Server listening on :%s", cfg.Port)
+	log.Printf("Server listening on %s", server.Addr)
 	if err := server.ListenAndServe(); err != nil {
 		log.Fatal("Server failed:", err)
 	}

@@ -1,16 +1,27 @@
 package handler
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strings"
 
 	"easytracker/internal/storage"
 )
 
+var errConflict = errors.New("revision conflict")
+
+func revision(content string) string {
+	sum := sha256.Sum256([]byte(content))
+	return hex.EncodeToString(sum[:])
+}
+
 func (h *Handler) GetInfo(w http.ResponseWriter, r *http.Request) {
 	info := map[string]interface{}{
-		"mode": h.config.Mode(),
+		"mode":    h.config.Mode(),
+		"version": h.config.Version,
 	}
 
 	if h.config.IsLocal {
@@ -85,6 +96,7 @@ func (h *Handler) GetProject(w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Header().Set("X-Revision", revision(content))
 	w.Write([]byte(content))
 }
 
@@ -97,6 +109,9 @@ func (h *Handler) UpdateProject(w http.ResponseWriter, r *http.Request) {
 
 	var req struct {
 		Content string `json:"content"`
+		// Revision — X-Revision версии, которую правил клиент. Если файл с тех
+		// пор изменился (например, его дополнил бот), запись отклоняется.
+		Revision string `json:"revision"`
 	}
 
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -104,11 +119,27 @@ func (h *Handler) UpdateProject(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := h.storage.Write(id, req.Content); err != nil {
+	var err error
+	if req.Revision == "" {
+		err = h.storage.Write(id, req.Content)
+	} else {
+		err = h.storage.Update(id, func(content string) (string, error) {
+			if revision(content) != req.Revision {
+				return "", errConflict
+			}
+			return req.Content, nil
+		})
+	}
+	if errors.Is(err, errConflict) {
+		h.writeError(w, "Project was changed since it was loaded", http.StatusConflict)
+		return
+	}
+	if err != nil {
 		h.writeError(w, "Failed to update project", http.StatusInternalServerError)
 		return
 	}
 
+	w.Header().Set("X-Revision", revision(req.Content))
 	w.WriteHeader(http.StatusNoContent)
 }
 

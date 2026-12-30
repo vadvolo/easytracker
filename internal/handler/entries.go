@@ -132,23 +132,15 @@ func (h *Handler) AddProjectEntry(w http.ResponseWriter, r *http.Request) {
 		date = storage.GetTodayDate()
 	}
 
-	// Читаем текущее содержимое
-	content, err := h.storage.Read(id)
+	err := h.storage.Update(id, func(content string) (string, error) {
+		return storage.AppendEntry(content, date, req.Text), nil
+	})
 	if err != nil {
 		if strings.Contains(err.Error(), "not found") {
 			h.writeError(w, "Project not found", http.StatusNotFound)
 		} else {
-			h.writeError(w, "Failed to read project", http.StatusInternalServerError)
+			h.writeError(w, "Failed to update project", http.StatusInternalServerError)
 		}
-		return
-	}
-
-	// Добавляем новую запись
-	newContent := storage.AppendEntry(content, date, req.Text)
-
-	// Сохраняем обновленное содержимое
-	if err := h.storage.Write(id, newContent); err != nil {
-		h.writeError(w, "Failed to update project", http.StatusInternalServerError)
 		return
 	}
 

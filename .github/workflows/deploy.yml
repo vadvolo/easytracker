@@ -1,0 +1,116 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+
+      - run: go vet ./... && go test ./...
+
+      - name: Check secrets
+        env:
+          DEPLOY_HOST_IP: ${{ secrets.DEPLOY_HOST_IP }}
+          DEPLOY_SSH_RSA: ${{ secrets.DEPLOY_SSH_RSA }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_ALLOWED_USERS: ${{ secrets.TELEGRAM_ALLOWED_USERS }}
+          CLAUDE_TOKEN: ${{ secrets.CLAUDE_TOKEN }}
+        run: |
+          ok=1
+          for name in DEPLOY_HOST_IP DEPLOY_SSH_RSA TELEGRAM_BOT_TOKEN TELEGRAM_ALLOWED_USERS CLAUDE_TOKEN; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Secret $name is empty. Add it under Settings > Secrets and variables > Actions > Repository secrets."
+              ok=0
+            fi
+          done
+          if [[ "$CLAUDE_TOKEN" == sk-ant-oat* ]]; then
+            echo "::error::CLAUDE_TOKEN is a subscription token. An API key from platform.claude.com is needed (sk-ant-api...)."
+            ok=0
+          fi
+          [ "$ok" = 1 ]
+
+      - name: Set up SSH
+        env:
+          HOST_IP: ${{ secrets.DEPLOY_HOST_IP }}
+          SSH_USER: ${{ secrets.DEPLOY_USER || 'root' }}
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_RSA }}
+          HOST_KEY: ${{ secrets.DEPLOY_HOST_KEY }}
+        run: |
+          umask 077
+          mkdir -p ~/.ssh
+          printf '%s\n' "$SSH_KEY" | tr -d '\r' > ~/.ssh/deploy
+          if ! ssh-keygen -y -P '' -f ~/.ssh/deploy > /dev/null; then
+            echo "::error::DEPLOY_SSH_RSA must be a private key without a passphrase."
+            exit 1
+          fi
+          strict=yes
+          if [ -n "$HOST_KEY" ]; then
+            printf '%s\n' "$HOST_KEY" | tr -d '\r' > ~/.ssh/known_hosts
+          else
+            echo "::warning::DEPLOY_HOST_KEY is not set, the server identity is not verified."
+            strict=accept-new
+          fi
+          cat > ~/.ssh/config <<EOF
+          Host server
+            HostName $HOST_IP
+            User $SSH_USER
+            IdentityFile ~/.ssh/deploy
+            IdentitiesOnly yes
+            BatchMode yes
+            ConnectTimeout 20
+            StrictHostKeyChecking $strict
+          EOF
+
+      - name: Build
+        run: |
+          case "$(ssh server uname -m)" in
+            x86_64) arch=amd64 ;;
+            aarch64 | arm64) arch=arm64 ;;
+            *) echo "::error::Could not connect, or the server architecture is not supported."; exit 1 ;;
+          esac
+          mkdir dist
+          CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -trimpath -o dist/easytracker .
+          cp -r web deploy/install.sh deploy/easytracker.service dist/
+
+      - name: Install
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_ALLOWED_USERS: ${{ secrets.TELEGRAM_ALLOWED_USERS }}
+          CLAUDE_API_KEY: ${{ secrets.CLAUDE_TOKEN }}
+          AGENT_GITHUB_TOKEN: ${{ secrets.AGENT_GITHUB_TOKEN }}
+          AGENT_REPOS: ${{ vars.AGENT_REPOS }}
+          AGENT_TZ: ${{ vars.AGENT_TZ }}
+          AGENT_MODEL: ${{ vars.AGENT_MODEL }}
+          DIGEST_TIME: ${{ vars.DIGEST_TIME }}
+          REVIEW_INTERVAL: ${{ vars.REVIEW_INTERVAL }}
+          PORT: ${{ vars.PORT }}
+        run: |
+          umask 077
+          for name in TELEGRAM_BOT_TOKEN TELEGRAM_ALLOWED_USERS CLAUDE_API_KEY AGENT_GITHUB_TOKEN \
+            AGENT_REPOS AGENT_TZ AGENT_MODEL DIGEST_TIME REVIEW_INTERVAL PORT; do
+            value=$(printf '%s' "${!name}" | tr -d '\r\n')
+            if [ -n "$value" ]; then printf '%s=%s\n' "$name" "$value"; fi
+          done > dist/easytracker.env
+          tar -C dist -cz . | ssh server '
+            set -e
+            dir=$(mktemp -d)
+            trap "rm -rf \"$dir\"" EXIT
+            tar -xz -C "$dir"
+            if [ "$(id -u)" = 0 ]; then sh "$dir/install.sh"; else sudo -n sh "$dir/install.sh"; fi'
