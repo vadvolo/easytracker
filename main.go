@@ -155,6 +155,16 @@ func main() {
 				default:
 					http.NotFound(w, r)
 				}
+			case "architecture":
+				// /api/projects/{id}/architecture
+				switch r.Method {
+				case http.MethodGet:
+					handlers.GetArchitecture(w, r)
+				case http.MethodPut:
+					handlers.UpdateArchitecture(w, r)
+				default:
+					http.NotFound(w, r)
+				}
 			case "context":
 				// /api/projects/{id}/context
 				switch r.Method {
@@ -187,6 +197,22 @@ func main() {
 	mux.HandleFunc("/api/claude/status", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodGet {
 			handlers.GetClaudeStatus(w, r)
+		} else {
+			http.NotFound(w, r)
+		}
+	})
+
+	// Google Calendar integration (Task -> event). Guarded by auth middleware.
+	mux.HandleFunc("/api/calendar/status", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			authHandler.CalendarStatus(w, r)
+		} else {
+			http.NotFound(w, r)
+		}
+	})
+	mux.HandleFunc("/api/calendar/event", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			authHandler.CreateCalendarEvent(w, r)
 		} else {
 			http.NotFound(w, r)
 		}
